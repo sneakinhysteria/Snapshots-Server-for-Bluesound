@@ -282,6 +282,8 @@ Command formats for fixed groups and settings are not part of the public BluOS A
 | POST | `/api/snapshots/:id/capture` | Replace with current setup |
 | DELETE | `/api/snapshots/:id` | Delete |
 | POST | `/api/snapshots/:id/recall` | Start recall, returns job |
+| POST | `/api/snapshots/:id/test` `{zone}` | Connection test of a stereo pair: each speaker as leader, silent stream, start time and stalls; returns job (`result.best` = suggested leader) |
+| PUT | `/api/snapshots/:id/leader` `{zone, leader}` | Store another speaker as the pair's leader |
 | GET | `/api/jobs/:id`, `/api/jobs/running` | Recall progress |
 | GET | `/api/jobs` | Last 30 recalls with timestamped logs |
 | GET/PUT | `/api/recall/settings` | `{"settleSeconds"}`: wait after speakers leave a home cinema group (default 0) |

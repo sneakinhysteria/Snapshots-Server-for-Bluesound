@@ -3,12 +3,12 @@
 
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { bluosGet, bluosPost, memberSyncStatus, setSlaveLevel, setVolume, syncStatus, type SyncStatus } from './bluos.ts';
+import { bluosGet, bluosPost, getVolume, memberSyncStatus, setSlaveLevel, setVolume, syncStatus, type SyncStatus } from './bluos.ts';
 import { selfUrl } from './stream.ts';
 import { expectVolume } from './origin.ts';
 import { reconcileAirplay } from './airplay.ts';
 import { discover, probeHosts } from './discovery.ts';
-import { captureSnapshot, relevantSettings, isSurround, macResolver, setLatest, resolveMac, zoneKey, zoneMacs, type Snapshot, type SnapshotZone } from './snapshot.ts';
+import { captureSnapshot, leaderChoices, withLeader, relevantSettings, isSurround, macResolver, setLatest, resolveMac, zoneKey, zoneMacs, type Snapshot, type SnapshotZone } from './snapshot.ts';
 import { diffSettings, restoreSettings } from './settings.ts';
 import { devices, kv } from './store.ts';
 
@@ -22,6 +22,8 @@ export interface Job {
   log: { t: string; level: 'info' | 'warn' | 'error'; msg: string }[];
   differences: string[];
   after?: Snapshot;      // setup read back at the end of the recall
+  kind?: 'recall' | 'test';
+  result?: { zone: string; current: string; choices: ConnectionResult[]; best?: string };
 }
 
 const jobs = new Map<string, Job>();
@@ -58,10 +60,10 @@ const GROUP_TIMEOUT_MS = 60_000;
 // with restart fallback still catches a stuck group. Configurable via recallSettings().
 const PLAYBACK_CHECK_MS = 20_000;
 
-export function startRecall(snapshotId: number, snapshotName: string, target: Snapshot): Job {
-  if (running) throw new Error(`Recall of "${running.snapshotName}" is still running`);
+function startJob(snapshotId: number, snapshotName: string, kind: Job['kind'], run: (log: Log, job: Job) => Promise<void>): Job {
+  if (running) throw new Error(`${running.kind === 'test' ? 'Connection test' : 'Recall'} of "${running.snapshotName}" is still running`);
   const job: Job = {
-    id: randomUUID(), snapshotId, snapshotName, status: 'running',
+    id: randomUUID(), snapshotId, snapshotName, kind, status: 'running',
     startedAt: new Date().toISOString(), log: [], differences: [],
   };
   jobs.set(job.id, job);
@@ -70,7 +72,7 @@ export function startRecall(snapshotId: number, snapshotName: string, target: Sn
   const log = (msg: string, level: Job['log'][number]['level'] = 'info') =>
     job.log.push({ t: new Date().toISOString(), level, msg });
 
-  recall(target, log, job)
+  run(log, job)
     .then(() => { job.status = job.differences.length ? 'failed' : 'done'; })
     .catch((e) => { log(String(e?.message ?? e), 'error'); job.status = 'failed'; })
     .finally(() => {
@@ -80,6 +82,17 @@ export function startRecall(snapshotId: number, snapshotName: string, target: Sn
       try { remember(job, recallSettings().settleSeconds * 1000); } catch {}
     });
   return job;
+}
+
+export function startRecall(snapshotId: number, snapshotName: string, target: Snapshot): Job {
+  return startJob(snapshotId, snapshotName, 'recall', (log, job) => recall(target, log, job));
+}
+
+/** Tests each possible leader of a stereo pair (silent stream) and suggests the one that plays best. */
+export function startConnectionTest(snapshotId: number, snapshotName: string, target: Snapshot, zoneLeaderMac: string): Job {
+  const z = target.zones.find((x) => x.leader.mac === zoneLeaderMac);
+  if (!z || !leaderChoices(z).length) throw Object.assign(new Error('Only stereo pairs can be tested'), { statusCode: 400 });
+  return startJob(snapshotId, snapshotName, 'test', (log, job) => connectionTest(z, log, job));
 }
 
 type Log = (msg: string, level?: 'info' | 'warn' | 'error') => void;
@@ -250,7 +263,10 @@ async function playbackWorks(leaderHost: string, log: Log, input?: Input): Promi
     while (Date.now() < until) {
       await sleep(500);
       const st = (await bluosGet(leaderHost, '/Status')).status ?? {};
-      if (['stream', 'play'].includes(st.state) && Number(st.secs) >= 2) return true;
+      if (['stream', 'play'].includes(st.state) && Number(st.secs) >= 2) {
+        log(`Playback started after ${((Date.now() - until + PLAYBACK_CHECK_MS) / 1000).toFixed(1)} s`);
+        return true;
+      }
     }
     return false;
   } finally {
@@ -410,4 +426,78 @@ async function recall(target: Snapshot, log: Log, job: Job) {
   reconcileAirplay(after);
   if (job.differences.length) for (const d of job.differences) log(d, 'error');
   else log('Setup matches snapshot');
+}
+
+// ---- Connection test ----
+
+export interface ConnectionResult { leader: string; name: string; startSec: number | null; stalls: number; stalledSec: number }
+const TEST_MS = 40_000;
+
+// Silent stream for 40 s: when playback starts, and how often and how long it stalls afterwards.
+async function measureConnection(host: string): Promise<{ startSec: number | null; stalls: number; stalledSec: number }> {
+  const before = await getVolume(host);
+  expectVolume(host, 0, 'Connection test');
+  await bluosGet(host, '/Volume', { level: 0, tell_slaves: 0 });
+  const t0 = Date.now();
+  let startSec: number | null = null, stalls = 0, stalledSec = 0, playing = false, lastT = t0;
+  try {
+    await bluosGet(host, '/Play', { url: `${selfUrl(host)}/stream/check.flac` }, 15_000);
+    while (Date.now() - t0 < TEST_MS) {
+      await sleep(1000);
+      const st = (await bluosGet(host, '/Status').catch(() => undefined))?.status ?? {};
+      const now = Date.now();
+      const isPlaying = ['stream', 'play'].includes(st.state) && Number(st.secs) >= 1;
+      if (startSec === null && isPlaying && Number(st.secs) >= 2) startSec = (now - t0) / 1000;
+      if (startSec !== null) {
+        if (playing && !isPlaying) stalls++;
+        if (!isPlaying) stalledSec += (now - lastT) / 1000;
+      }
+      playing = isPlaying; lastT = now;
+    }
+  } finally {
+    await bluosGet(host, '/Stop').catch(() => {});
+    await setVolume(host, before, 'Connection test').catch(() => {});
+  }
+  return { startSec, stalls, stalledSec: Math.round(stalledSec) };
+}
+
+async function connectionTest(z: SnapshotZone, log: Log, job: Job) {
+  const label = z.groupName ?? z.leader.name;
+  const macs = zoneMacs(z);
+  let lan = await readLan(macs);
+  // Only from the stored layout, so other groups (e.g. a soundbar playing TV) stay untouched.
+  const current = await captureSnapshot(lan);
+  const live = current.zones.find((x) => zoneMacs(x).some((m) => macs.includes(m)));
+  if (!live || !macs.every((m) => zoneMacs(live).includes(m)) || zoneMacs(live).length !== macs.length) {
+    throw new Error(`Recall the snapshot first: the test starts from "${label}" as stored`);
+  }
+  const st = (await bluosGet(hostOf(lan, live.leader.mac, live.leader.name), '/Status')).status ?? {};
+  if (['stream', 'play'].includes(st.state) && (st.streamFormat || st.quality)) throw new Error(`"${label}" is playing; stop playback first`);
+
+  const names = new Map(devices.list().map((d) => [d.mac, d.name]));
+  const choices: ConnectionResult[] = [];
+  let builtWith = live.leader.mac;
+  for (const mac of leaderChoices(z)) {
+    const variant = withLeader(z, mac);
+    log(`Testing with ${variant.leader.name} as leader (silent, 40 s)`);
+    if (builtWith !== mac) {
+      await dissolve(await syncStatus(hostOf(lan, builtWith, label)), log);
+      lan = await waitUntilFree(macs, log);
+      await build(variant, lan, log);
+      builtWith = mac;
+    }
+    const r = await measureConnection(hostOf(lan, mac, variant.leader.name));
+    choices.push({ leader: mac, name: names.get(mac) ?? variant.leader.name, ...r });
+    log(`${variant.leader.name} as leader: ${r.startSec === null ? 'did not start within 40 s' : `started after ${r.startSec.toFixed(0)} s, ${r.stalls} stall(s), ${r.stalledSec} s stalled`}`);
+  }
+  // Back to the stored leader.
+  if (builtWith !== z.leader.mac) {
+    await dissolve(await syncStatus(hostOf(lan, builtWith, label)), log);
+    lan = await waitUntilFree(macs, log);
+    await build(z, lan, log);
+  }
+  const score = (r: ConnectionResult) => (r.startSec === null ? 1e6 : r.stalledSec * 10 + r.stalls * 5 + r.startSec);
+  const best = [...choices].sort((a, b) => score(a) - score(b))[0];
+  job.result = { zone: label, current: z.leader.mac, choices, best: best && best.leader !== z.leader.mac && score(best) < score(choices[0]) ? best.leader : undefined };
+  log(job.result.best ? `Suggestion: ${best.name} as leader` : `${names.get(z.leader.mac) ?? z.leader.name} works best as leader (as stored)`);
 }

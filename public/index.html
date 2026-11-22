@@ -412,6 +412,8 @@ function renderSnapshots() {
           ? '<button class="primary" data-act="save-edit">Save changes</button><button data-act="cancel-edit">Cancel</button>'
           : `<button data-act="edit">Edit</button>
              <button data-act="capture" ${busy ? 'disabled' : ''}>Replace with current</button>
+             ${s.data.zones.filter((z) => z.members.length && z.members.every((m) => ['left', 'right'].includes(m.channelMode)))
+               .map((z) => `<button data-act="test" data-zone="${esc(z.leader.mac)}" ${busy ? 'disabled' : ''} title="Tries each speaker as leader with a silent stream">Test connection${s.data.zones.length > 1 ? ` (${esc(z.groupName ?? z.leader.name)})` : ''}</button>`).join('')}
              <button data-act="rename">Rename</button>
              <button data-act="delete" class="danger">Delete</button>`}
       </div>` : '<div class="card-error" hidden></div>'}
@@ -432,11 +434,14 @@ function renderJob(job) {
   const el = $('#job');
   if (!job) { el.hidden = true; return; }
   el.hidden = false;
-  const status = job.status === 'running' ? 'Recalling…' : job.status === 'done' ? 'Done' : 'Failed';
+  const status = job.status === 'running' ? (job.kind === 'test' ? 'Testing…' : 'Recalling…') : job.status === 'done' ? 'Done' : 'Failed';
+  const r = job.result;
+  const suggestion = r?.best ? `<div class="actions"><button class="primary" data-act="use-leader" data-snap="${job.snapshotId}" data-zone="${esc(r.current)}" data-leader="${esc(r.best)}">
+      Use ${esc(r.choices.find((c) => c.leader === r.best)?.name ?? '')} as leader</button></div>` : '';
   el.innerHTML = `<div class="row"><div class="grow name">${esc(job.snapshotName)}</div>
       <span class="status-${job.status}">${status}</span>
       ${job.status !== 'running' ? '<button class="small" data-act="close-job">Close</button>' : ''}</div>
-    <div class="log">${jobLog(job)}</div>`;
+    <div class="log">${jobLog(job)}</div>${suggestion}`;
   const log = el.querySelector('.log'); log.scrollTop = log.scrollHeight;
 }
 
@@ -461,6 +466,10 @@ $('#snapshots').addEventListener('click', async (ev) => {
   showError(null);
   try {
     switch (btn.dataset.act) {
+      case 'test':
+        if (!confirm(`Test the connection of "${name}"? Each speaker is tried as leader with a silent stream (about 1–2 minutes); the speakers can't be used meanwhile.`)) return;
+        await follow(await api('POST', `/api/snapshots/${id}/test`, { zone: btn.dataset.zone }));
+        break;
       case 'recall':
         if (!confirm(`Recall "${name}"? Current groups will be dissolved.`)) return;
         await follow(await api('POST', `/api/snapshots/${id}/recall`));
@@ -500,7 +509,16 @@ $('#snapshots').addEventListener('click', async (ev) => {
   }
 });
 
-$('#job').addEventListener('click', (ev) => { if (ev.target.closest('[data-act="close-job"]')) renderJob(null); });
+$('#job').addEventListener('click', async (ev) => {
+  if (ev.target.closest('[data-act="close-job"]')) return renderJob(null);
+  const b = ev.target.closest('[data-act="use-leader"]'); if (!b) return;
+  showError(null);
+  try {
+    await api('PUT', `/api/snapshots/${b.dataset.snap}/leader`, { zone: b.dataset.zone, leader: b.dataset.leader });
+    b.closest('.actions').innerHTML = '<span class="meta">Saved. Recall the snapshot to use the new leader.</span>';
+    await loadSnapshots();
+  } catch (e) { showError(e); }
+});
 $('#refresh').addEventListener('click', () => { showError(null); loadCurrent(); loadEvents(); });
 $('#volOnly').addEventListener('change', () => loadEvents());
 
@@ -662,7 +680,7 @@ async function loadRecalls() {
     const el = $('#recalls');
     el.className = list.length ? '' : 'empty';
     el.innerHTML = list.length ? list.map((j) => `<details class="card">
-      <summary>${new Date(j.startedAt).toLocaleString()} · <b>${esc(j.snapshotName)}</b> · ${j.durationMs ? (j.durationMs / 1000).toFixed(0) + ' s' : '–'}
+      <summary>${new Date(j.startedAt).toLocaleString()} · ${j.kind === 'test' ? 'Test ' : ''}<b>${esc(j.snapshotName)}</b> · ${j.durationMs ? (j.durationMs / 1000).toFixed(0) + ' s' : '–'}
         · <span class="status-${j.status}">${j.status}</span>${j.settleMs !== undefined ? ` · wait ${j.settleMs / 1000} s` : ''}</summary>
       <div class="log">${jobLog(j)}</div></details>`).join('') : 'No recalls recorded yet';
   } catch (e) { $('#recalls').textContent = e.message; }

@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { join } from 'node:path';
-import { applyEdits, validateSnapshot, backfillMeta, refreshNames, dropIrrelevant, captureSnapshot, carryOver, isActive, latest, setLatest, type Snapshot, type ZoneEdit } from './snapshot.ts';
+import { applyEdits, withLeader, validateSnapshot, backfillMeta, refreshNames, dropIrrelevant, captureSnapshot, carryOver, isActive, latest, setLatest, type Snapshot, type ZoneEdit } from './snapshot.ts';
 import { airplayAvailable, airplayEvent, airplayStatus, pcmSource, reconcileAirplay, setAirplayLogger, stopAllAirplay } from './airplay.ts';
 import { registerStreams } from './stream.ts';
 import { versionInfo } from './version.ts';
@@ -15,7 +15,7 @@ import { guardInfo, seedGuard, setGuardMode, type GuardMode } from './guard.ts';
 import { setTvStartConfig, tvStartConfig, type TvStartConfig } from './tvstart.ts';
 import { speakerList } from './speakers.ts';
 import { discover, probeHosts, scanSubnets } from './discovery.ts';
-import { getJob, lastJob, recallHistory, recallSettings, runningJob, setRecallSettings, startRecall } from './recall.ts';
+import { getJob, lastJob, recallHistory, recallSettings, runningJob, setRecallSettings, startConnectionTest, startRecall } from './recall.ts';
 import { devices, eventBus, events, snapshots, type PlayerEvent } from './store.ts';
 
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' } });
@@ -231,6 +231,26 @@ app.post<{ Params: { id: string } }>('/api/snapshots/:id/capture', async (req) =
   busy();
   const s = findSnapshot(req.params.id);
   return snapshots.update(s.id, { data: carryOver(s.data, await captureSnapshot()) });
+});
+
+// Connection test for a stereo pair in a snapshot: tries each speaker as leader (silent).
+app.post<{ Params: { id: string }; Body: { zone?: string } }>('/api/snapshots/:id/test', async (req, reply) => {
+  const s = findSnapshot(req.params.id);
+  busy();
+  reply.code(202);
+  return startConnectionTest(s.id, s.name, s.data, String(req.body?.zone ?? ''));
+});
+
+// Stores another member as the leader of a stereo pair (layout otherwise unchanged).
+app.put<{ Params: { id: string }; Body: { zone?: string; leader?: string } }>('/api/snapshots/:id/leader', async (req) => {
+  const s = findSnapshot(req.params.id);
+  const data = structuredClone(s.data);
+  const i = data.zones.findIndex((z) => z.leader.mac === req.body?.zone);
+  if (i < 0) throw Object.assign(new Error('Unknown zone'), { statusCode: 400 });
+  data.zones[i] = withLeader(data.zones[i], String(req.body?.leader ?? ''));
+  const updated = snapshots.update(s.id, { data });
+  reconcileAirplay();
+  return updated;
 });
 
 app.delete<{ Params: { id: string } }>('/api/snapshots/:id', async (req, reply) => {

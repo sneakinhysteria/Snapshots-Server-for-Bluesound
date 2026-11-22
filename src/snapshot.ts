@@ -324,6 +324,30 @@ export function validateSnapshot(input: unknown): Snapshot {
   return { version: 1, capturedAt: typeof d.capturedAt === 'string' && !isNaN(Date.parse(d.capturedAt)) ? d.capturedAt : new Date().toISOString(), zones };
 }
 
+/** A stereo pair (members only left/right): either speaker can lead; which one matters for its connection. */
+export const leaderChoices = (z: SnapshotZone): string[] =>
+  z.members.length && !isSurround(z) ? [z.leader.mac, ...z.members.map((m) => m.mac)] : [];
+
+// Settings that belong to a speaker itself; the others are the group's and move to the new leader.
+const DEVICE_SETTINGS = new Set(['ledbrightness']);
+
+/** The zone with another member as leader (channels, levels and settings kept). */
+export function withLeader(z: SnapshotZone, mac: string): SnapshotZone {
+  if (z.leader.mac === mac) return structuredClone(z);
+  const next = structuredClone(z);
+  const m = next.members.find((x) => x.mac === mac);
+  if (!m || !leaderChoices(z).includes(mac)) throw bad('Not a member that can lead this group');
+  const old = next.leader;
+  next.leader = { mac: m.mac, name: m.name, model: old.model, channelMode: m.channelMode, distance: m.distance };
+  next.members = next.members.map((x) => (x.mac === mac
+    ? { mac: old.mac, name: old.name, model: m.model, channelMode: old.channelMode ?? '', distance: old.distance, levelDb: m.levelDb }
+    : x));
+  for (const st of next.settings) {
+    if (st.owner === old.mac && !DEVICE_SETTINGS.has(st.name)) { st.owner = m.mac; st.ownerName = m.name; }
+  }
+  return next;
+}
+
 /** Keeps user-set values that a fresh capture does not contain (AirPlay names). */
 export function carryOver(previous: Snapshot, fresh: Snapshot): Snapshot {
   for (const z of fresh.zones) {
