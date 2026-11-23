@@ -4,7 +4,7 @@
 // Session hooks (start/stop/volume) call back into /internal/airplay/<id>/<event>.
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { clearNowPlaying, nowPlaying, nowPlayingBus, readMetadataPipe } from './metadata.ts';
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -39,12 +39,24 @@ const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"
 
 const metadataPipe = (id: string) => join(tmpdir(), `shairport-${id}-metadata`);
 
+// Announce and serve receivers only on the LAN interface (the default route's), not on VPN interfaces such
+// as Tailscale, where they showed up a second time. AIRPLAY_INTERFACE overrides it.
+function lanInterface(): string | undefined {
+  if (process.env.AIRPLAY_INTERFACE) return process.env.AIRPLAY_INTERFACE;
+  try {
+    const route = readFileSync('/proc/net/route', 'utf8').split('\n').slice(1).map((l) => l.trim().split(/\s+/));
+    return route.find((f) => f[1] === '00000000' && f[7] === '00000000')?.[0];
+  } catch { return undefined; }
+}
+const IFACE = lanInterface();
+
 function config(b: Omit<Bridge, 'proc' | 'sinks' | 'playing'>): string {
   const hook = (event: string) => quote(`${HOOK} ${b.id} ${event}`);
   return `general = {
   name = ${quote(b.name)};
   output_backend = "stdout";
-  port = ${7000 + b.index};
+  port = ${7000 + b.index};${IFACE ? `
+  interface = ${quote(IFACE)};` : ''}
   airplay_device_id_offset = ${b.index};
   // AirPlay volume is applied on the BluOS player; shairport's own attenuation made the output near-silent.
   ignore_volume_control = "yes";

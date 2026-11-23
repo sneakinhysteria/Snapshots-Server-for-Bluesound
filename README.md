@@ -126,6 +126,7 @@ All settings are optional; defaults are detected automatically.
 | `PUBLIC_URL` | auto | Base URL the speakers use to fetch streams from this app, e.g. `http://192.168.1.10:8095` |
 | `AVAHI_INTERFACES` | default-route interface | Own Avahi only: interfaces AirPlay receivers are announced on, e.g. `br0` |
 | `AVAHI_HOSTNAME` | `snapshots-server-for-bluesound` | Own Avahi only: mDNS host name of the container |
+| `AIRPLAY_INTERFACE` | default-route interface | Network interface the AirPlay receivers are announced and served on, e.g. `br0` |
 | `MDNS` | on | `off` stops announcing the server via mDNS (`_bluossnapshots._tcp`) |
 | `MDNS_NAME` | `Snapshots Server for Bluesound on <host>` | Name the server is announced under |
 | `DATA_DIR` | `/data` | Database location |
