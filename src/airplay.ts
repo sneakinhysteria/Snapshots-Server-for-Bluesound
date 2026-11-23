@@ -223,3 +223,33 @@ export async function airplayEvent(id: string, event: string, arg?: string) {
 export function stopAllAirplay() {
   for (const b of [...bridges.values()]) stop(b);
 }
+
+// ---- Speakers with AirPlay of their own ----
+// Bluesound players with AirPlay 2 announce _airplay._tcp themselves (deviceid = their MAC). A bridge
+// is only useful for zones whose leader doesn't; the UIs hide the AirPlay name field for the others.
+let nativeAirplay: string[] = [];
+let nativeReadAt = 0;
+function readNativeAirplay() {
+  nativeReadAt = Date.now();
+  const p = spawn('avahi-browse', ['-rpt', '_airplay._tcp'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  let out = '';
+  p.stdout!.on('data', (d) => { out += d; });
+  const kill = setTimeout(() => p.kill(), 10_000);
+  p.on('error', () => clearTimeout(kill));
+  p.on('close', () => {
+    clearTimeout(kill);
+    const macs = new Set<string>();
+    for (const line of out.split('\n')) {
+      if (!line.startsWith('=') || !/"manufacturer=Bluesound"/i.test(line)) continue;
+      const id = line.match(/"deviceid=([0-9A-Fa-f:]{17})"/)?.[1];
+      if (id) macs.add(id.toUpperCase());
+    }
+    nativeAirplay = [...macs].sort();
+  });
+}
+/** MACs of speakers that announce AirPlay themselves; refreshed in the background every 5 minutes. */
+export function nativeAirplaySpeakers(): string[] {
+  if (Date.now() - nativeReadAt > 5 * 60_000) readNativeAirplay();
+  return nativeAirplay;
+}
+if (available) readNativeAirplay();

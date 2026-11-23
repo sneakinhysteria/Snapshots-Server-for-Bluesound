@@ -292,7 +292,7 @@ Command formats for fixed groups and settings are not part of the public BluOS A
 | GET | `/api/events/stream` | Activity log, live (Server-Sent Events) |
 | GET/PUT | `/api/guard` | CEC volume protection: status and learned patterns / `{"mode": "off\|detect\|undo\|lock"}` |
 | GET/PUT | `/api/tvstart` | Volume when the TV starts / `{"mode": "off\|fixed\|max", "level", "inputs"}` |
-| GET | `/api/airplay` | AirPlay receivers |
+| GET | `/api/airplay` | AirPlay receivers; `nativeAirplay`: MACs of speakers that announce AirPlay themselves (no receiver needed for zones they lead) |
 | GET | `/api/zones` | Inputs, playing input and group volume per zone (group leader or single speaker) |
 | POST | `/api/zones/:mac/input` `{id}` | Switch a zone to an input |
 | PUT | `/api/zones/:mac/volume` `{level?, mute?}` | Set group volume / mute |

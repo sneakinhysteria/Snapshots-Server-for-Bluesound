@@ -281,7 +281,10 @@ function editZoneHtml(z) {
   const zm = `data-zone="${esc(z.leader.mac)}"`;
   const vol = z.volume.mute ? (z.volume.muteLevel ?? 0) : z.volume.level;
   const rows = [];
-  rows.push(['AirPlay name', `<input data-kind="airplay" ${zm} value="${esc(z.airplayName || '')}" placeholder="off" maxlength="50">`]);
+  // Only where the server can offer a receiver and the leader has no AirPlay of its own (kept if already set, to clear it).
+  if (z.airplayName || (airplayInfo.available && !airplayInfo.nativeAirplay.includes(z.leader.mac))) {
+    rows.push(['AirPlay name', `<input data-kind="airplay" ${zm} value="${esc(z.airplayName || '')}" placeholder="off" maxlength="50">`]);
+  }
   rows.push(['Volume', `${num(`data-kind="volume" ${zm} min="0" max="100"`, vol)}
     <label class="unit"><input type="checkbox" data-kind="mute" ${zm} ${z.volume.mute ? 'checked' : ''}> muted</label>`]);
   if (isSurround(z)) {
@@ -375,6 +378,11 @@ async function loadCurrent(live = true) {
     if (!current) { $('#current').className = 'empty'; $('#current').textContent = e.message; }
   }
   btn.disabled = busy; btn.textContent = 'Refresh';
+}
+
+let airplayInfo = { available: true, nativeAirplay: [] };
+async function loadAirplayInfo() {
+  try { const r = await api('GET', '/api/airplay'); airplayInfo = { available: r.available, nativeAirplay: r.nativeAirplay ?? [] }; } catch {}
 }
 
 async function loadSnapshots() {
@@ -779,6 +787,7 @@ $('#save').addEventListener('submit', async (ev) => {
   loadZones();
   loadCurrent();
   loadVersion();
+  loadAirplayInfo();
 })();
 </script>
 </body>

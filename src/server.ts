@@ -2,7 +2,7 @@ import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { join } from 'node:path';
 import { applyEdits, withLeader, validateSnapshot, backfillMeta, refreshNames, dropIrrelevant, captureSnapshot, carryOver, isActive, latest, setLatest, type Snapshot, type ZoneEdit } from './snapshot.ts';
-import { airplayAvailable, airplayEvent, airplayStatus, pcmSource, reconcileAirplay, setAirplayLogger, stopAllAirplay } from './airplay.ts';
+import { airplayAvailable, nativeAirplaySpeakers, airplayEvent, airplayStatus, pcmSource, reconcileAirplay, setAirplayLogger, stopAllAirplay } from './airplay.ts';
 import { registerStreams } from './stream.ts';
 import { versionInfo } from './version.ts';
 import { cover, nowPlaying, nowPlayingBus, type NowPlaying } from './metadata.ts';
@@ -142,7 +142,7 @@ app.addHook('onSend', async (req, reply) => {
 
 app.get('/api/version', async () => versionInfo());
 
-app.get('/api/airplay', async () => ({ available: airplayAvailable(), receivers: airplayStatus() }));
+app.get('/api/airplay', async () => ({ available: airplayAvailable(), nativeAirplay: nativeAirplaySpeakers(), receivers: airplayStatus() }));
 
 // cover: path on this server; coverUrl: full URL (for Home Assistant's entity_picture etc.),
 // built from the address the caller used to reach this app.
