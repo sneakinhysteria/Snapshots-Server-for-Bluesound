@@ -94,12 +94,18 @@ function start(name: string, leaderMac: string) {
   log(`AirPlay receiver "${name}" started`);
 }
 
-function stop(b: Bridge) {
+// Resolves once the process has exited: its ports (e.g. 7000) are only free then.
+function stop(b: Bridge): Promise<void> {
   bridges.delete(b.id);
   clearNowPlaying(b.id);
+  const exited = b.proc.exitCode !== null ? Promise.resolve() : new Promise<void>((resolve) => {
+    const force = setTimeout(() => b.proc.kill('SIGKILL'), 5000);
+    b.proc.once('exit', () => { clearTimeout(force); resolve(); });
+  });
   b.proc.kill();
   for (const s of b.sinks) s.end();
   log(`AirPlay receiver "${b.name}" stopped`);
+  return exited;
 }
 
 let lastCurrent: Snapshot | undefined;
@@ -115,11 +121,21 @@ export function reconcileAirplay(current = lastCurrent) {
       if (z.airplayName && currentKeys.has(zoneKey(z))) wanted.set(idOf(z.airplayName), { name: z.airplayName, leaderMac: z.leader.mac });
     }
   }
+  const stopping: Promise<void>[] = [];
   for (const b of [...bridges.values()]) {
     const w = wanted.get(b.id);
-    if (!w || w.leaderMac !== b.leaderMac || w.name !== b.name) stop(b);
+    if (!w || w.leaderMac !== b.leaderMac || w.name !== b.name) stopping.push(stop(b));
   }
-  for (const [id, w] of wanted) {
+  // A renamed receiver reuses the old one's ports: start it only after the old process has exited.
+  latestWanted = wanted;
+  starting = Promise.all([starting, ...stopping]).then(() => startWanted());
+}
+
+// Starts are chained, and always use the newest wanted set (a later reconcile may have changed it).
+let starting: Promise<unknown> = Promise.resolve();
+let latestWanted = new Map<string, { name: string; leaderMac: string }>();
+function startWanted() {
+  for (const [id, w] of latestWanted) {
     if (bridges.has(id)) continue;
     start(w.name, w.leaderMac);
     // A restart ends AirPlay sessions without the stop hook: stop players left on the old stream.
