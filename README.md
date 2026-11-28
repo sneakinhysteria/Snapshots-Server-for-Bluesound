@@ -311,3 +311,7 @@ npm run dev        # Node ≥ 22.18, runs TypeScript directly
 npm run typecheck
 docker build -t snapshots-server-for-bluesound .
 ```
+
+## License
+
+MIT for the code (see LICENSE). The icon files `public/icon.png` and `public/icon-512.png` are not covered by the MIT License: © Holger Schueler, all rights reserved (see NOTICE).
