@@ -1,10 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { join } from 'node:path';
-import { applyEdits, withLeader, validateSnapshot, backfillMeta, refreshNames, dropIrrelevant, captureSnapshot, carryOver, isActive, latest, setLatest, type Snapshot, type ZoneEdit } from './snapshot.ts';
-import { airplayAvailable, nativeAirplaySpeakers, airplayEvent, airplayStatus, pcmSource, reconcileAirplay, setAirplayLogger, stopAllAirplay } from './airplay.ts';
+import { applyEdits, withLeader, validateSnapshot, backfillMeta, refreshNames, dropIrrelevant, captureSnapshot, carryOver, isActive, latest, setLatest, type Snapshot, type SnapshotZone, type ZoneEdit } from './snapshot.ts';
+import { airplayAvailable, airplayId, nativeAirplaySpeakers, airplayEvent, airplayStatus, pcmSource, reconcileAirplay, setAirplayLogger, stopAllAirplay } from './airplay.ts';
 import { registerStreams } from './stream.ts';
-import { versionInfo } from './version.ts';
+import { installed, versionInfo } from './version.ts';
 import { cover, nowPlaying, nowPlayingBus, type NowPlaying } from './metadata.ts';
 import { startMonitor } from './monitor.ts';
 import { startLsdp } from './lsdp.ts';
@@ -16,7 +17,7 @@ import { setTvStartConfig, tvStartConfig, type TvStartConfig } from './tvstart.t
 import { speakerList } from './speakers.ts';
 import { discover, probeHosts, scanSubnets } from './discovery.ts';
 import { getJob, lastJob, recallHistory, recallSettings, runningJob, setRecallSettings, startConnectionTest, startRecall } from './recall.ts';
-import { devices, eventBus, events, snapshots, type PlayerEvent } from './store.ts';
+import { devices, eventBus, events, kv, snapshots, stateBus, type PlayerEvent } from './store.ts';
 
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' } });
 
@@ -286,21 +287,76 @@ app.post<{ Params: { name: string } }>('/api/recall/:name', async (req, reply) =
   return { snapshot: s.name, job: job.id, status: job.status };
 });
 
-app.get('/api/state', async () => {
+// Stable id of this server installation (Home Assistant uses it as the config entry's unique id).
+const serverId = kv.get<string>('serverId') ?? (() => { const id = randomUUID(); kv.set('serverId', id); return id; })();
+
+app.get('/api/info', async () => ({
+  serverId,
+  name: 'Snapshots Server for Bluesound',
+  version: installed,
+  airplay: { available: airplayAvailable() },
+  mdns: process.env.MDNS !== 'off',
+}));
+
+// Everything an integration needs in one document; pushed via /api/state/stream on every change.
+function buildState() {
   const list = snapshots.list();
-  const active = latest.current ? list.filter((s) => isActive(s.data, latest.current!)).map((s) => s.name) : [];
+  const cur = latest.current;
+  const activeList = cur ? list.filter((s) => isActive(s.data, cur)) : [];
+  const active = activeList.map((s) => s.name);
   const job = lastJob();
+  const receivers = airplayStatus();
+  const zoneInfo = (z: SnapshotZone) => {
+    const id = z.airplayName ? airplayId(z.airplayName) : null;
+    return { leaderMac: z.leader.mac, leaderName: z.leader.name, groupName: z.groupName ?? null, grouped: z.members.length > 0 || !!z.sub || z.dynamicSlaves.length > 0, airplayName: z.airplayName ?? null, airplayId: id };
+  };
+  // Main zone of the active setup: the first zone with members (standalone players aren't surfaced).
+  let primary = null;
+  if (activeList.length === 1) {
+    const s = activeList[0];
+    const z = s.data.zones.find((x) => x.members.length || x.sub || x.dynamicSlaves.length) ?? s.data.zones[0];
+    if (z) {
+      const info = zoneInfo(z);
+      const r = info.airplayId ? receivers.find((x) => x.id === info.airplayId) : undefined;
+      primary = { snapshot: s.name, snapshotId: s.id, ...info, airplay: r ? { playing: r.playing, nowPlaying: withCover(r.id, r.nowPlaying ?? undefined, undefined) } : null };
+    }
+  }
   return {
-    active: active[0] ?? null,
+    active: active[0] ?? null,          // unchanged for existing automations; activeAll lists every match
     activeAll: active,
     names: list.map((s) => s.name),
-    readAt: latest.current?.capturedAt ?? null,
+    snapshots: list.map((s) => ({ id: s.id, name: s.name, active: active.includes(s.name), zones: s.data.zones.map(zoneInfo) })),
+    primary,
+    readAt: cur?.capturedAt ?? null,
     recall: job ? {
-      snapshot: job.snapshotName, status: job.status, startedAt: job.startedAt,
-      finishedAt: job.finishedAt ?? null, differences: job.differences,
+      id: job.id, kind: job.kind ?? 'recall', snapshot: job.snapshotName, status: job.status, startedAt: job.startedAt,
+      finishedAt: job.finishedAt ?? null, differences: job.differences, lastMessage: job.log.at(-1)?.msg ?? null,
     } : null,
-    airplay: airplayStatus().map((r) => ({ name: r.name, playing: r.playing })),
+    airplay: receivers.map((r) => ({ id: r.id, name: r.name, leaderMac: r.leaderMac, playing: r.playing })),
+    airplayAvailable: airplayAvailable(),
   };
+}
+
+app.get('/api/state', async () => buildState());
+
+// Live state (Server-Sent Events): the full state whenever it changes, plus a ping every 25 s.
+app.get('/api/state/stream', (req, reply) => {
+  reply.hijack();
+  reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+  let last = '';
+  let timer: NodeJS.Timeout | undefined;
+  const push = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const body = JSON.stringify(buildState());
+      if (body !== last) { last = body; reply.raw.write(`event: state\ndata: ${body}\n\n`); }
+    }, 250);
+  };
+  push();
+  const ping = setInterval(() => { reply.raw.write(': ping\n\n'); push(); }, 25_000);
+  stateBus.on('changed', push);
+  nowPlayingBus.on('update', push);
+  reply.raw.on('close', () => { clearInterval(ping); clearTimeout(timer); stateBus.off('changed', push); nowPlayingBus.off('update', push); });
 });
 
 app.get('/api/jobs/running', async () => runningJob() ?? null);

@@ -10,7 +10,7 @@ import { reconcileAirplay } from './airplay.ts';
 import { discover, probeHosts } from './discovery.ts';
 import { captureSnapshot, leaderChoices, withLeader, relevantSettings, isSurround, macResolver, setLatest, resolveMac, zoneKey, zoneMacs, type Snapshot, type SnapshotZone } from './snapshot.ts';
 import { diffSettings, restoreSettings } from './settings.ts';
-import { devices, kv } from './store.ts';
+import { devices, kv, stateBus } from './store.ts';
 
 export interface Job {
   id: string;
@@ -69,8 +69,11 @@ function startJob(snapshotId: number, snapshotName: string, kind: Job['kind'], r
   jobs.set(job.id, job);
   running = job;
   last = job;
-  const log = (msg: string, level: Job['log'][number]['level'] = 'info') =>
+  const log = (msg: string, level: Job['log'][number]['level'] = 'info') => {
     job.log.push({ t: new Date().toISOString(), level, msg });
+    stateBus.emit('changed');
+  };
+  stateBus.emit('changed');
 
   run(log, job)
     .then(() => { job.status = job.differences.length ? 'failed' : 'done'; })
@@ -79,6 +82,7 @@ function startJob(snapshotId: number, snapshotName: string, kind: Job['kind'], r
       job.finishedAt = new Date().toISOString();
       log(`Finished in ${((Date.parse(job.finishedAt) - Date.parse(job.startedAt)) / 1000).toFixed(1)} s`);
       running = undefined;
+      stateBus.emit('changed');
       try { remember(job, recallSettings().settleSeconds * 1000); } catch {}
     });
   return job;

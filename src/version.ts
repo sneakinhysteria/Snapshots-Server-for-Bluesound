@@ -5,7 +5,7 @@ const CHECK_MS = 3_600_000; // GitHub allows 60 unauthenticated API requests per
 
 export interface Build { commit: string; date: string | null }
 
-const installed: Build = { commit: process.env.APP_COMMIT || 'dev', date: process.env.APP_COMMIT_DATE || null };
+export const installed: Build = { commit: process.env.APP_COMMIT || 'dev', date: process.env.APP_COMMIT_DATE || null };
 let available: { build: Build | null; checkedAt: number } = { build: null, checkedAt: 0 };
 
 async function latestBuild(): Promise<Build | null> {

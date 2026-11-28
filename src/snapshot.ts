@@ -6,7 +6,7 @@ import {
   type SyncStatus, type VolumeState,
 } from './bluos.ts';
 import { discover } from './discovery.ts';
-import { devices, events, kv } from './store.ts';
+import { devices, events, kv, stateBus } from './store.ts';
 import { readSettings, SKIPPED_SETTINGS, type StoredSetting } from './settings.ts';
 
 export interface SnapshotMember {
@@ -35,6 +35,7 @@ export function setLatest(current: Snapshot) {
   if (latest.current) logGroupChanges(latest.current, current);
   latest.current = current;
   kv.set('current', current);
+  stateBus.emit('changed');
 }
 
 const CHANNEL: Record<string, string> = {

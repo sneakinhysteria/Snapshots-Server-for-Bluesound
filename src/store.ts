@@ -67,6 +67,7 @@ export const snapshots = {
     const now = new Date().toISOString();
     const r = db.prepare('INSERT INTO snapshots (name, created_at, updated_at, data) VALUES (?, ?, ?, ?)')
       .run(name, now, now, JSON.stringify(data));
+    stateBus.emit('changed');
     return this.get(Number(r.lastInsertRowid))!;
   },
   // touch = false for housekeeping writes that should not show up as an edit.
@@ -75,10 +76,13 @@ export const snapshots = {
     if (!cur) return undefined;
     db.prepare('UPDATE snapshots SET name = ?, data = ?, updated_at = ? WHERE id = ?')
       .run(fields.name ?? cur.name, JSON.stringify(fields.data ?? cur.data), touch ? new Date().toISOString() : cur.updatedAt, id);
+    stateBus.emit('changed');
     return this.get(id);
   },
   remove(id: number): boolean {
-    return db.prepare('DELETE FROM snapshots WHERE id = ?').run(id).changes > 0;
+    const removed = db.prepare('DELETE FROM snapshots WHERE id = ?').run(id).changes > 0;
+    stateBus.emit('changed');
+    return removed;
   },
 };
 
@@ -111,6 +115,10 @@ import { EventEmitter } from 'node:events';
 /** Emits 'event' with each new PlayerEvent (live updates for the UI). */
 export const eventBus = new EventEmitter();
 eventBus.setMaxListeners(100);
+
+/** Emits 'changed' when anything in GET /api/state may have changed (live updates for integrations). */
+export const stateBus = new EventEmitter();
+stateBus.setMaxListeners(100);
 
 export interface PlayerEvent { id: number; t: string; mac: string; player: string; kind: string; detail: string }
 

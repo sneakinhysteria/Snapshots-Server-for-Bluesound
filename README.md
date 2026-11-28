@@ -186,6 +186,8 @@ Snapshots can be recalled by name, and the current state is available as JSON. T
 | Method | Path | |
 |---|---|---|
 | POST | `/api/recall/<name>` | Recall a snapshot by name (case-insensitive, URL-encoded). Returns `202` with the job; `404` lists the available names; `409` while another recall runs. |
+| GET | `/api/info` | Server id (stable), version, AirPlay availability |
+| GET | `/api/state/stream` | Live state (Server-Sent Events, event `state`, full document on every change) |
 | GET | `/api/state` | `active` (name of the snapshot matching the current setup or `null`), `names`, `recall` (last recall: `status` running/done/failed, `differences`), `airplay` |
 
 ```sh

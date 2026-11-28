@@ -14,7 +14,7 @@ import { expectVolume } from './origin.ts';
 import { probeHosts } from './discovery.ts';
 import { selfUrl, PCM } from './stream.ts';
 import { zoneKey, type Snapshot } from './snapshot.ts';
-import { devices, snapshots } from './store.ts';
+import { devices, snapshots, stateBus } from './store.ts';
 
 interface Bridge {
   id: string;            // stable per AirPlay name, used in URLs
@@ -34,7 +34,7 @@ let log: (msg: string) => void = console.log;
 export const airplayAvailable = () => available;
 export const setAirplayLogger = (fn: (msg: string) => void) => { log = fn; };
 
-const idOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'airplay';
+export const airplayId = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'airplay';
 const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 const metadataPipe = (id: string) => join(tmpdir(), `shairport-${id}-metadata`);
@@ -83,7 +83,7 @@ sessioncontrol = {
 }
 
 function start(name: string, leaderMac: string) {
-  const id = idOf(name);
+  const id = airplayId(name);
   const used = new Set([...bridges.values()].map((b) => b.index));
   let index = 0;
   while (used.has(index)) index++;
@@ -104,6 +104,7 @@ function start(name: string, leaderMac: string) {
   bridges.set(id, bridge);
   readMetadataPipe(id, pipe, () => bridges.get(id) === bridge);
   log(`AirPlay receiver "${name}" started`);
+  stateBus.emit('changed');
 }
 
 // Resolves once the process has exited: its ports (e.g. 7000) are only free then.
@@ -117,6 +118,7 @@ function stop(b: Bridge): Promise<void> {
   b.proc.kill();
   for (const s of b.sinks) s.end();
   log(`AirPlay receiver "${b.name}" stopped`);
+  stateBus.emit('changed');
   return exited;
 }
 
@@ -130,7 +132,7 @@ export function reconcileAirplay(current = lastCurrent) {
   const wanted = new Map<string, { name: string; leaderMac: string }>();
   for (const s of snapshots.list()) {
     for (const z of s.data.zones) {
-      if (z.airplayName && currentKeys.has(zoneKey(z))) wanted.set(idOf(z.airplayName), { name: z.airplayName, leaderMac: z.leader.mac });
+      if (z.airplayName && currentKeys.has(zoneKey(z))) wanted.set(airplayId(z.airplayName), { name: z.airplayName, leaderMac: z.leader.mac });
     }
   }
   const stopping: Promise<void>[] = [];
