@@ -1,5 +1,5 @@
 name: Snapshots Server for Bluesound
-version: "0.1.0"
+version: "0.1.1"
 slug: snapshots_server_bluesound
 description: Store and recall BluOS speaker setups (stereo pairs, home cinema with surrounds and sub)
 url: https://github.com/sneakinhysteria/Snapshots-Server-for-Bluesound

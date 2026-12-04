@@ -134,9 +134,11 @@
   </section>
 
   <section data-panel="helpers" hidden>
+    <div id="airplaySection" hidden>
     <div class="section-head"><h2>AirPlay receivers</h2></div>
     <div class="card"><div id="airplay" class="empty">Loading…</div>
       <div class="hint">Set an AirPlay name in a snapshot's edit form. The receiver is offered while that setup is active.</div></div>
+    </div>
     <div class="section-head"><h2>CEC volume protection</h2>
       <select id="guardMode" class="small-select">
         <option value="off">Off</option>
@@ -383,6 +385,8 @@ async function loadCurrent(live = true) {
 let airplayInfo = { available: true, nativeAirplay: [] };
 async function loadAirplayInfo() {
   try { const r = await api('GET', 'api/airplay'); airplayInfo = { available: r.available, nativeAirplay: r.nativeAirplay ?? [] }; } catch {}
+  // Without shairport-sync (Home Assistant add-on, Docker Desktop) there is no AirPlay at all: hide its section.
+  $('#airplaySection').hidden = !airplayInfo.available;
 }
 
 async function loadSnapshots() {
