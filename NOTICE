@@ -1,4 +1,5 @@
 The MIT License in LICENSE covers the source code of this repository.
 
-It does not cover the icon files public/icon.png and public/icon-512.png:
+It does not cover the icon files public/icon.png, public/icon-512.png,
+addon/snapshots_server/icon.png and addon/snapshots_server/logo.png:
 © Holger Schueler, all rights reserved.

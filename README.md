@@ -80,6 +80,10 @@ Step by step, for a Mac or Windows PC that stays switched on while you use the s
 
 **If no speakers appear:** check `BLUOS_SUBNETS` (the first three numbers must match your computer's IP address) and that the computer is in the same network as the speakers, not a guest network. After editing the file, run `docker compose up -d` again.
 
+## Home Assistant add-on
+
+Settings → Add-ons → Add-on store → ⋮ → *Repositories* → add `https://github.com/sneakinhysteria/Snapshots-Server-for-Bluesound` → install **Snapshots Server for Bluesound**. It runs without AirPlay and without the Bonjour announcement for the apps; default port 8090. Use it with the [Home Assistant integration](https://github.com/sneakinhysteria/ha-snapshots-server-for-bluesound), which finds it automatically.
+
 ## Unraid
 
 **Option A — Docker template (no plugins)**
@@ -314,4 +318,4 @@ docker build -t snapshots-server-for-bluesound .
 
 ## License
 
-MIT for the code (see LICENSE). The icon files `public/icon.png` and `public/icon-512.png` are not covered by the MIT License: © Holger Schueler, all rights reserved (see NOTICE).
+MIT for the code (see LICENSE). The icon files (`public/icon*.png`, `addon/snapshots_server/icon.png`, `logo.png`) are not covered by the MIT License: © Holger Schueler, all rights reserved (see NOTICE).

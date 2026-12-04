@@ -1,0 +1,24 @@
+name: Snapshots Server for Bluesound
+version: "0.1.0"
+slug: snapshots_server_bluesound
+description: Store and recall BluOS speaker setups (stereo pairs, home cinema with surrounds and sub)
+url: https://github.com/sneakinhysteria/Snapshots-Server-for-Bluesound
+arch:
+  - amd64
+  - aarch64
+image: ghcr.io/sneakinhysteria/snapshots-server-for-bluesound-addon-{arch}
+init: false
+startup: application
+boot: auto
+host_network: true
+ingress: true
+ingress_port: 8090
+panel_icon: mdi:speaker-multiple
+panel_title: Snapshots
+hassio_api: true
+discovery:
+  - bluesound_snapshots
+options:
+  port: 8090
+schema:
+  port: port

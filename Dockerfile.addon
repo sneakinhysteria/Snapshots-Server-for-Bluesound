@@ -1,0 +1,14 @@
+# Home Assistant add-on image: the server core without AirPlay (no shairport-sync, nqptp, Avahi).
+FROM node:24-alpine
+RUN apk add --no-cache ffmpeg curl
+WORKDIR /app
+ENV NODE_ENV=production DATA_DIR=/data MDNS=off
+ARG APP_COMMIT=dev
+ARG APP_COMMIT_DATE=
+ENV APP_COMMIT=$APP_COMMIT APP_COMMIT_DATE=$APP_COMMIT_DATE
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+COPY src ./src
+COPY public ./public
+COPY docker/addon-start.sh ./docker/addon-start.sh
+ENTRYPOINT ["/app/docker/addon-start.sh"]

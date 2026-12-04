@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Snapshots Server for Bluesound</title>
-<link rel="icon" type="image/png" href="/icon.png">
-<link rel="apple-touch-icon" href="/icon-512.png">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon-512.png">
 <style>
   :root {
     --bg: #f4f4f2; --card: #ffffff; --text: #1b1b1b; --muted: #6b6b6b; --line: #e2e2de;
@@ -367,12 +367,12 @@ function showCurrent(snap) {
 async function loadCurrent(live = true) {
   const btn = $('#refresh');
   if (!live) {
-    try { showCurrent(await api('GET', '/api/current?cached=1')); } catch {}
+    try { showCurrent(await api('GET', 'api/current?cached=1')); } catch {}
     return;
   }
   btn.disabled = true; btn.textContent = 'Reading…';
   try {
-    showCurrent(await api('GET', '/api/current'));
+    showCurrent(await api('GET', 'api/current'));
     loadAirplay();
   } catch (e) {
     if (!current) { $('#current').className = 'empty'; $('#current').textContent = e.message; }
@@ -382,11 +382,11 @@ async function loadCurrent(live = true) {
 
 let airplayInfo = { available: true, nativeAirplay: [] };
 async function loadAirplayInfo() {
-  try { const r = await api('GET', '/api/airplay'); airplayInfo = { available: r.available, nativeAirplay: r.nativeAirplay ?? [] }; } catch {}
+  try { const r = await api('GET', 'api/airplay'); airplayInfo = { available: r.available, nativeAirplay: r.nativeAirplay ?? [] }; } catch {}
 }
 
 async function loadSnapshots() {
-  snapshotList = await api('GET', '/api/snapshots');
+  snapshotList = await api('GET', 'api/snapshots');
   renderSnapshots();
 }
 
@@ -458,7 +458,7 @@ async function follow(job) {
   while (job.status === 'running') {
     renderJob(job);
     await new Promise((r) => setTimeout(r, 1500));
-    job = await api('GET', `/api/jobs/${job.id}`);
+    job = await api('GET', `api/jobs/${job.id}`);
   }
   renderJob(job);
   busy = false;
@@ -476,11 +476,11 @@ $('#snapshots').addEventListener('click', async (ev) => {
     switch (btn.dataset.act) {
       case 'test':
         if (!confirm(`Test the connection of "${name}"? Each speaker is tried as leader with a silent stream (about 1–2 minutes); the speakers can't be used meanwhile.`)) return;
-        await follow(await api('POST', `/api/snapshots/${id}/test`, { zone: btn.dataset.zone }));
+        await follow(await api('POST', `api/snapshots/${id}/test`, { zone: btn.dataset.zone }));
         break;
       case 'recall':
         if (!confirm(`Recall "${name}"? Current groups will be dissolved.`)) return;
-        await follow(await api('POST', `/api/snapshots/${id}/recall`));
+        await follow(await api('POST', `api/snapshots/${id}/recall`));
         break;
       case 'toggle':
         if (editing.has(id)) return;
@@ -491,22 +491,22 @@ $('#snapshots').addEventListener('click', async (ev) => {
       case 'cancel-edit': editing.delete(id); renderSnapshots(); break;
       case 'save-edit':
         btn.disabled = true;
-        await api('PUT', `/api/snapshots/${id}/values`, { zones: collectEdits(card) });
+        await api('PUT', `api/snapshots/${id}/values`, { zones: collectEdits(card) });
         editing.delete(id); await loadSnapshots();
         break;
       case 'capture':
         if (!confirm(`Replace "${name}" with the current setup?`)) return;
         btn.disabled = true; btn.textContent = 'Reading…';
-        await api('POST', `/api/snapshots/${id}/capture`); await loadSnapshots();
+        await api('POST', `api/snapshots/${id}/capture`); await loadSnapshots();
         break;
       case 'rename': {
         const n = prompt('New name', name); if (!n) return;
-        await api('PATCH', `/api/snapshots/${id}`, { name: n }); await loadSnapshots();
+        await api('PATCH', `api/snapshots/${id}`, { name: n }); await loadSnapshots();
         break;
       }
       case 'delete':
         if (!confirm(`Delete "${name}"?`)) return;
-        await api('DELETE', `/api/snapshots/${id}`); await loadSnapshots();
+        await api('DELETE', `api/snapshots/${id}`); await loadSnapshots();
         break;
     }
   } catch (e) {
@@ -522,7 +522,7 @@ $('#job').addEventListener('click', async (ev) => {
   const b = ev.target.closest('[data-act="use-leader"]'); if (!b) return;
   showError(null);
   try {
-    await api('PUT', `/api/snapshots/${b.dataset.snap}/leader`, { zone: b.dataset.zone, leader: b.dataset.leader });
+    await api('PUT', `api/snapshots/${b.dataset.snap}/leader`, { zone: b.dataset.zone, leader: b.dataset.leader });
     b.closest('.actions').innerHTML = '<span class="meta">Saved. Recall the snapshot to use the new leader.</span>';
     await loadSnapshots();
   } catch (e) { showError(e); }
@@ -532,7 +532,7 @@ $('#volOnly').addEventListener('change', () => loadEvents());
 
 async function loadGuard() {
   try {
-    const g = await api('GET', '/api/guard');
+    const g = await api('GET', 'api/guard');
     $('#guardMode').value = g.mode;
     const tm = (iso) => iso ? new Date(iso).toLocaleTimeString() : '–';
     const lines = g.players.map((p) => p.pattern
@@ -548,13 +548,13 @@ async function loadGuard() {
   } catch (e) { $('#guard').textContent = e.message; }
 }
 $('#guardMode').addEventListener('change', async (ev) => {
-  try { await api('PUT', '/api/guard', { mode: ev.target.value }); } catch (e) { showError(e); }
+  try { await api('PUT', 'api/guard', { mode: ev.target.value }); } catch (e) { showError(e); }
   loadGuard();
 });
 
 async function loadTvStart() {
   try {
-    const c = await api('GET', '/api/tvstart');
+    const c = await api('GET', 'api/tvstart');
     $('#tvMode').value = c.mode;
     $('#tvLevel').value = c.level;
     const names = [...new Set([...c.knownInputs, ...c.inputs])];
@@ -567,7 +567,7 @@ async function loadTvStart() {
 $('#tvSave').addEventListener('click', async () => {
   try {
     const inputs = [...document.querySelectorAll('[data-input]')].filter((x) => x.checked).map((x) => x.dataset.input);
-    await api('PUT', '/api/tvstart', { mode: $('#tvMode').value, level: Number($('#tvLevel').value), inputs });
+    await api('PUT', 'api/tvstart', { mode: $('#tvMode').value, level: Number($('#tvLevel').value), inputs });
     $('#tvSaved').textContent = ' Saved';
     setTimeout(() => { $('#tvSaved').textContent = ''; }, 2000);
   } catch (e) { showError(e); }
@@ -576,7 +576,7 @@ $('#tvSave').addEventListener('click', async () => {
 
 async function loadVersion() {
   try {
-    const v = await api('GET', '/api/version');
+    const v = await api('GET', 'api/version');
     const fmt = (b) => `${esc(b.commit.slice(0, 7))}${b.date ? ' (' + new Date(b.date).toLocaleDateString() + ')' : ''}`;
     const link = (b) => `<a href="${v.repo}/commit/${esc(b.commit)}" target="_blank" rel="noopener">${fmt(b)}</a>`;
     $('#version').innerHTML = v.installed.commit === 'dev' ? 'Development build'
@@ -587,7 +587,7 @@ async function loadVersion() {
 
 async function loadAirplay() {
   try {
-    const ap = await api('GET', '/api/airplay');
+    const ap = await api('GET', 'api/airplay');
     const el = $('#airplay');
     el.className = ap.receivers.length ? '' : 'empty';
     el.innerHTML = !ap.available ? 'AirPlay is not available in this installation (shairport-sync missing).'
@@ -605,7 +605,7 @@ async function loadSpeakers(scan = false) {
   const btn = $('#scan');
   btn.disabled = true; btn.textContent = scan ? 'Scanning…' : btn.textContent;
   try {
-    const r = await api('GET', `/api/speakers${scan ? '?scan=1' : ''}`);
+    const r = await api('GET', `api/speakers${scan ? '?scan=1' : ''}`);
     const el = $('#speakers');
     if (!r.speakers.length) {
       el.className = 'card empty';
@@ -651,7 +651,7 @@ $('#speakers').addEventListener('click', async (ev) => {
   if (!confirm(`Restart ${b.dataset.name}? It stops playing for about a minute.`)) return;
   showError(null);
   b.disabled = true; b.textContent = 'Restarting…';
-  try { await api('POST', `/api/speakers/${encodeURIComponent(b.dataset.restart)}/restart`); }
+  try { await api('POST', `api/speakers/${encodeURIComponent(b.dataset.restart)}/restart`); }
   catch (e) { showError(e); b.disabled = false; b.textContent = 'Restart'; }
 });
 
@@ -663,7 +663,7 @@ const eventLine = (e) => {
 
 async function loadEvents() {
   try {
-    let list = await api('GET', '/api/events?limit=300');
+    let list = await api('GET', 'api/events?limit=300');
     if ($('#volOnly').checked) list = list.filter((e) => e.kind === 'volume' || e.kind === 'guard');
     const el = $('#events');
     el.className = 'log' + (list.length ? '' : ' empty');
@@ -673,18 +673,18 @@ async function loadEvents() {
 
 // ---- Recall settings and history ----
 async function loadRecallSettings() {
-  try { $('#settle').value = (await api('GET', '/api/recall/settings')).settleSeconds; } catch (e) { showError(e); }
+  try { $('#settle').value = (await api('GET', 'api/recall/settings')).settleSeconds; } catch (e) { showError(e); }
 }
 $('#settleSave').addEventListener('click', async () => {
   showError(null);
   try {
-    await api('PUT', '/api/recall/settings', { settleSeconds: Number($('#settle').value) });
+    await api('PUT', 'api/recall/settings', { settleSeconds: Number($('#settle').value) });
     $('#settleSaved').textContent = 'Saved'; setTimeout(() => { $('#settleSaved').textContent = ''; }, 2000);
   } catch (e) { showError(e); }
 });
 async function loadRecalls() {
   try {
-    const list = await api('GET', '/api/jobs');
+    const list = await api('GET', 'api/jobs');
     const el = $('#recalls');
     el.className = list.length ? '' : 'empty';
     el.innerHTML = list.length ? list.map((j) => `<details class="card">
@@ -714,7 +714,7 @@ function zoneCard(z) {
 async function loadZones() {
   if (dragging) return;
   try {
-    const zones = await api('GET', '/api/zones');
+    const zones = await api('GET', 'api/zones');
     $('#zonesBlock').hidden = !zones.length;
     if (!dragging) $('#zones').innerHTML = zones.map(zoneCard).join('');
   } catch {}
@@ -726,8 +726,8 @@ $('#zones').addEventListener('click', async (ev) => {
   const b = ev.target.closest('[data-input],[data-mute]'); if (!b) return;
   showError(null); b.disabled = true;
   try {
-    if (b.dataset.input) await api('POST', `/api/zones/${encodeURIComponent(b.dataset.zone)}/input`, { id: b.dataset.input });
-    else await api('PUT', `/api/zones/${encodeURIComponent(b.dataset.zone)}/volume`, { mute: b.dataset.mute === '1' });
+    if (b.dataset.input) await api('POST', `api/zones/${encodeURIComponent(b.dataset.zone)}/input`, { id: b.dataset.input });
+    else await api('PUT', `api/zones/${encodeURIComponent(b.dataset.zone)}/volume`, { mute: b.dataset.mute === '1' });
   } catch (e) { showError(e); }
   loadZones();
 });
@@ -738,7 +738,7 @@ $('#zones').addEventListener('input', (ev) => {
   r.nextElementSibling.textContent = r.value;
   clearTimeout(volTimer);
   volTimer = setTimeout(async () => {
-    try { await api('PUT', `/api/zones/${encodeURIComponent(r.dataset.zone)}/volume`, { level: Number(r.value) }); }
+    try { await api('PUT', `api/zones/${encodeURIComponent(r.dataset.zone)}/volume`, { level: Number(r.value) }); }
     catch (e) { showError(e); }
   }, 200);
 });
@@ -749,7 +749,7 @@ $('#zones').addEventListener('change', (ev) => {
 
 // New entries arrive live; the periodic reload covers dropped connections.
 function liveEvents() {
-  const es = new EventSource('/api/events/stream');
+  const es = new EventSource('api/events/stream');
   es.onmessage = (msg) => {
     const e = JSON.parse(msg.data);
     if (['volume', 'playback', 'group'].includes(e.kind)) reloadZonesSoon();
@@ -767,7 +767,7 @@ $('#save').addEventListener('submit', async (ev) => {
   ev.preventDefault(); showError(null);
   const btn = ev.submitter; btn.disabled = true; btn.textContent = 'Saving…';
   try {
-    await api('POST', '/api/snapshots', { name: $('#saveName').value });
+    await api('POST', 'api/snapshots', { name: $('#saveName').value });
     $('#saveName').value = '';
     await loadSnapshots();
   } catch (e) { showError(e); }
@@ -779,7 +779,7 @@ $('#save').addEventListener('submit', async (ev) => {
   try { tab = localStorage.getItem('tab') || tab; } catch {}
   showTab(tab);
   try {
-    const job = await api('GET', '/api/jobs/running');
+    const job = await api('GET', 'api/jobs/running');
     if (job) follow(job); else await loadSnapshots();
   } catch (e) { showError(e); }
   await loadCurrent(false);

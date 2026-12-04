@@ -1,0 +1,4 @@
+configuration:
+  port:
+    name: Port
+    description: Port of the web UI and API. The speakers fetch the playback check stream from this port on the Home Assistant host. The sidebar panel only works with the default 8090.
