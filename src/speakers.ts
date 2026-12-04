@@ -14,12 +14,20 @@ export interface SpeakerInfo {
   version: string;
   reachable: boolean;
   role: string;
+  roleKind: 'standalone' | 'leader' | 'member' | 'subwoofer' | 'grouped' | 'unknown';
+  group: string | null;
+  channel: string | null;
   foundBy: string;
   lastSeen: string;
 }
 
 // The monitor rescans every 5 minutes; a speaker that did not answer in two rounds counts as offline.
 const REACHABLE_MS = 11 * 60_000;
+
+const CHANNEL_NAMES: Record<string, string> = {
+  front: 'front', left: 'left', right: 'right', side_left: 'left surround', side_right: 'right surround',
+  rear_left: 'left rear', rear_right: 'right rear',
+};
 
 export function speakerList(current?: Snapshot): SpeakerInfo[] {
   const all = devices.list();
@@ -36,7 +44,20 @@ export function speakerList(current?: Snapshot): SpeakerInfo[] {
     const surround = zone && zone.leader.mac !== d.mac && zone.members.some((m) => !['left', 'right'].includes(m.channelMode));
     const direct = !!zone && zone.leader.mac !== d.mac && !!d.directIp && d.directVia === zone.leader.mac;
     if (direct || surround) reachable ||= fresh(zone!.leader.mac); // only reachable through the leader
+    let roleKind: SpeakerInfo['roleKind'] = zone ? 'standalone' : (reachable ? 'standalone' : 'unknown');
+    let channel: string | null = null;
+    if (zone) {
+      const m = zone.members.find((x) => x.mac === d.mac);
+      if (zone.leader.mac === d.mac) {
+        roleKind = zone.members.length || zone.dynamicSlaves.length ? 'leader' : 'standalone';
+        channel = zone.members.length ? (CHANNEL_NAMES[zone.leader.channelMode ?? ''] ?? null) : null;
+      } else if (zone.sub?.mac === d.mac) { roleKind = 'subwoofer'; channel = 'sub'; }
+      else if (m) { roleKind = 'member'; channel = CHANNEL_NAMES[m.channelMode] ?? null; }
+      else roleKind = 'grouped';
+    }
+    const grouped = !!zone && (zone.members.length > 0 || zone.dynamicSlaves.length > 0);
     return {
+      roleKind, channel, group: grouped ? (zone!.groupName ?? zone!.leader.name) : null,
       mac: d.mac, name: d.name, model: d.model, modelCode: d.modelCode,
       ip: direct ? d.directIp : d.lastIp,
       via: direct ? all.find((x) => x.mac === zone!.leader.mac)?.name : undefined, version: d.version,
