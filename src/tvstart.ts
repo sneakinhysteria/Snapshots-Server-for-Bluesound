@@ -17,12 +17,16 @@ export interface TvStartConfig {
 export interface PlaybackInfo { state: string; service: string; inputId: string; title: string; format: string }
 
 const SETTLE_MS = 3000;
+// Audio coming back on the same input after a shorter silence is not a TV start (e.g. an episode
+// change or a format switch in a streaming app briefly interrupts the TV's audio).
+const MIN_SILENCE_MS = 10 * 60_000;
 const PROTECT_MS = 90_000;
 const DEFAULT_INPUT = /\b(tv|hdmi|e?arc)\b/i;
 
 let config: TvStartConfig = kv.get<TvStartConfig>('tvStart') ?? { mode: 'off', level: 30, inputs: [] };
 const knownInputs = new Set<string>(kv.get<string[]>('captureInputs') ?? []);
 const lastInput = new Map<string, string>();       // by MAC: current input key
+const silentSince = new Map<string, number>();     // by MAC: when the current input lost its audio
 const protectUntil = new Map<string, { until: number; host: string }>();
 
 export const tvStartConfig = () => ({ ...config, knownInputs: [...knownInputs].sort() });
@@ -55,11 +59,15 @@ export function onPlaybackChange(mac: string, host: string, player: string, p: P
   const key = p.service === 'Capture' ? `${p.inputId}|${p.title}|${p.format ? 'audio' : 'none'}` : p.service;
   const prev = lastInput.get(mac);
   lastInput.set(mac, key);
+  if (key !== prev && key.endsWith('|none')) silentSince.set(mac, Date.now());
   if (p.service !== 'Capture' || !p.title) return;
   if (!knownInputs.has(p.title)) { knownInputs.add(p.title); kv.set('captureInputs', [...knownInputs]); }
   // First observation after a restart is not a switch.
   if (prev === undefined || prev === key || !isTvInput(p.title)) return;
   if (!['stream', 'play'].includes(p.state) || !p.format) return;
+  const sameInputSilent = prev === `${p.inputId}|${p.title}|none`;
+  const silence = Date.now() - (silentSince.get(mac) ?? 0);
+  if (sameInputSilent && silence < MIN_SILENCE_MS) return;
   onTvStart(mac);
   if (config.mode === 'off') return;
   setTimeout(() => apply(mac, host, player, p.title).catch((e) =>
