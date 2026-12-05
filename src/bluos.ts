@@ -6,6 +6,16 @@ import { expectVolume } from './origin.ts';
 
 export const BLUOS_PORT = 11000;
 
+// Multi-zone devices (e.g. NAD CI 580) offer one BluOS player per zone on one IP, on ports 11000,
+// 11010, 11020, … A zone is addressed as "ip:port" (plain "ip" for 11000) and identified as
+// "MAC-port" (plain MAC for 11000), so players on the default port keep their existing keys.
+export const zoneHost = (ip: string, port: number = BLUOS_PORT) => (port === BLUOS_PORT ? ip : `${ip}:${port}`);
+export function splitHost(host: string): { ip: string; port: number } {
+  const [ip, port] = host.split(':');
+  return { ip, port: port ? Number(port) : BLUOS_PORT };
+}
+export const speakerId = (mac: string, port: number = BLUOS_PORT) => (port === BLUOS_PORT ? mac : `${mac}-${port}`);
+
 const parser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: '',
@@ -27,7 +37,7 @@ function query(params?: Params): string {
 }
 
 export async function bluosGetText(host: string, path: string, params?: Params, timeoutMs = 5000): Promise<string> {
-  const url = `http://${host}:${BLUOS_PORT}${path}${query(params)}`;
+  const url = `http://${host}${host.includes(':') ? '' : `:${BLUOS_PORT}`}${path}${query(params)}`;
   const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) throw new Error(`${path} on ${host}: HTTP ${res.status}`);
   return res.text();
@@ -93,7 +103,7 @@ export function parseSyncStatus(host: string, xml: any): SyncStatus {
     : undefined;
   return {
     host,
-    mac: String(s.mac ?? '').toUpperCase(),
+    mac: s.mac ? speakerId(String(s.mac).toUpperCase(), splitHost(host).port) : '',
     name: s.name ?? '',
     model: s.model ?? '',
     modelName: s.modelName ?? '',
@@ -127,7 +137,7 @@ export async function syncStatus(host: string, timeoutMs?: number): Promise<Sync
 // which live on the soundbar's private subnet and are not reachable from the LAN.
 export async function memberSyncStatus(leaderHost: string, m: { id: string; port: number }): Promise<SyncStatus> {
   const xml = await bluosGet(leaderHost, '/proxyToSlave', { slave: `${m.id}:${m.port}`, url: '/SyncStatus' });
-  return parseSyncStatus(m.id, xml);
+  return parseSyncStatus(zoneHost(m.id, m.port), xml);
 }
 
 export async function getSlaveLevel(leaderHost: string, m: { id: string; port: number }): Promise<number> {

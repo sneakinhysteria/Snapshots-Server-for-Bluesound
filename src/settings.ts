@@ -4,7 +4,7 @@
 // Writes mirror the BluOS app: POST <url> with form body "<name>=<value>" (docs/capture).
 
 import { XMLParser } from 'fast-xml-parser';
-import { bluosGetText, bluosPost, type SyncStatus } from './bluos.ts';
+import { BLUOS_PORT, bluosGetText, bluosPost, zoneHost, type SyncStatus } from './bluos.ts';
 import { devices } from './store.ts';
 
 export interface SettingMeta {
@@ -48,14 +48,19 @@ const readPage = async (host: string, id?: string) =>
 
 const asArray = <T>(v: T | T[] | undefined): T[] => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
 
-// Resolves a settings URL to the host to post to, the path, and the IP of the speaker it targets.
+// Resolves a settings URL to the host to post to, the path, and the speaker (zone host, see zoneHost) it targets.
+// Settings URLs may use the zone's port or the one next to it (11000/11001; 11010/11011 on multi-zone devices).
+const zoneOfPort = (port: number) => (port >= 11000 && port < 11050 ? Math.floor(port / 10) * 10 : BLUOS_PORT);
 function target(url: string, leaderHost: string): { host: string; path: string; ip: string } {
   if (url.startsWith('http://')) {
     const u = new URL(url);
-    return { host: u.host, path: u.pathname + u.search, ip: u.hostname };
+    return { host: u.host, path: u.pathname + u.search, ip: zoneHost(u.hostname, zoneOfPort(Number(u.port) || BLUOS_PORT)) };
   }
   const proxied = url.match(/^\/proxyToSlave\?slave=([^&]+)/);
-  if (proxied) return { host: leaderHost, path: url, ip: decodeURIComponent(proxied[1]).split(':')[0] };
+  if (proxied) {
+    const [ip, port] = decodeURIComponent(proxied[1]).split(':');
+    return { host: leaderHost, path: url, ip: zoneHost(ip, port ? Number(port) : BLUOS_PORT) };
+  }
   return { host: leaderHost, path: url, ip: leaderHost };
 }
 

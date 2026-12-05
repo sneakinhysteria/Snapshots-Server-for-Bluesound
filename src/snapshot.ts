@@ -2,7 +2,7 @@
 // because home cinema members change IP (they move to the soundbar's private subnet).
 
 import {
-  getSlaveLevel, getVolume, memberSyncStatus,
+  getSlaveLevel, getVolume, memberSyncStatus, splitHost, zoneHost,
   type SyncStatus, type VolumeState,
 } from './bluos.ts';
 import { discover } from './discovery.ts';
@@ -87,7 +87,7 @@ export interface Snapshot {
 }
 
 export async function resolveMac(leader: SyncStatus, m: { id: string; port: number; name?: string }, lan: Map<string, SyncStatus>) {
-  for (const p of lan.values()) if (p.host === m.id) return { mac: p.mac, name: p.name, model: p.modelName };
+  for (const p of lan.values()) if (p.host === zoneHost(m.id, m.port)) return { mac: p.mac, name: p.name, model: p.modelName };
   try {
     const s = await memberSyncStatus(leader.host, m);
     if (s.mac) {
@@ -95,7 +95,7 @@ export async function resolveMac(leader: SyncStatus, m: { id: string; port: numb
       const prev = devices.list().find((d) => d.mac === s.mac);
       devices.upsert({ mac: s.mac, name: prev?.name ?? s.name, model: s.modelName || prev?.model || '', modelCode: s.model, version: s.version, lastIp: prev?.lastIp ?? '' });
       if (!prev?.foundBy) devices.setFoundBy(s.mac, 'group leader');
-      devices.setDirect(s.mac, m.id, leader.mac); // reachable only through this leader
+      devices.setDirect(s.mac, zoneHost(m.id, m.port), leader.mac); // reachable only through this leader
       return { mac: s.mac, name: s.name, model: s.modelName };
     }
   } catch {
@@ -107,7 +107,7 @@ export async function resolveMac(leader: SyncStatus, m: { id: string; port: numb
 }
 
 export const macResolver = (leader: SyncStatus, lan: Map<string, SyncStatus>) =>
-  (ip: string) => resolveMac(leader, { id: ip, port: 11000 }, lan);
+  (host: string) => { const { ip, port } = splitHost(host); return resolveMac(leader, { id: ip, port }, lan); };
 
 // A player's "Subwoofer" setting only matters while a sub is paired with it. Without one the stored value
 // is just "off", and restoring it switched the soundbar's sub off for the next time the sub was with it.
@@ -252,7 +252,7 @@ export function applyEdits(snapshot: Snapshot, edits: ZoneEdit[]): Snapshot {
   return next;
 }
 
-const MAC = /^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/;
+const MAC = /^[0-9A-F]{2}(:[0-9A-F]{2}){5}(-\d{4,5})?$/; // optional zone port (multi-zone devices)
 const CHANNELS = new Set(['front', 'left', 'right', 'side_left', 'side_right', 'rear_left', 'rear_right']);
 const str = (v: unknown, what: string, max = 100) => {
   if (typeof v !== 'string' || v.length > max) throw bad(`${what} must be a text of at most ${max} characters`);

@@ -1,3 +1,7 @@
+## 0.1.5
+
+Multi-zone devices (e.g. NAD CI 580): further zones on ports 11010–11040 are discovered and handled as separate players. **Untested, as we don't own such hardware**; please report problems via GitHub issues.
+
 ## 0.1.4
 
 No inputs and volume card (use Home Assistant's players); TV audio re-sync placeholder removed.

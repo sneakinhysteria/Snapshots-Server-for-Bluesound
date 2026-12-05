@@ -3,7 +3,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { bluosGet, bluosPost, getVolume, memberSyncStatus, setSlaveLevel, setVolume, syncStatus, type SyncStatus } from './bluos.ts';
+import { BLUOS_PORT, bluosGet, bluosPost, getVolume, memberSyncStatus, splitHost, zoneHost, setSlaveLevel, setVolume, syncStatus, type SyncStatus } from './bluos.ts';
 import { selfUrl } from './stream.ts';
 import { expectVolume } from './origin.ts';
 import { reconcileAirplay } from './airplay.ts';
@@ -177,7 +177,7 @@ async function checkResponding(toDissolve: SyncStatus[], needed: string[], lan: 
   const ok = new Set(lan.keys());
   for (const leader of toDissolve) {
     for (const m of [...leader.members, ...leader.slaves]) {
-      const onLan = [...lan.values()].find((p) => p.host === m.id);
+      const onLan = [...lan.values()].find((p) => p.host === zoneHost(m.id, m.port));
       if (onLan) continue;
       const s = await memberSyncStatus(leader.host, m).catch(() => undefined);
       if (!s?.mac) fail(`${'name' in m && m.name ? m.name : m.id} (in "${leader.name}")`);
@@ -206,10 +206,10 @@ async function build(z: SnapshotZone, lan: Map<string, SyncStatus>, log: Log) {
       channelMode: z.leader.channelMode,
       distance: surround ? z.leader.distance : undefined,
       group: z.groupName,
-      ports: z.members.map(() => 11000).join(','),
+      ports: z.members.map((m) => splitHost(hostOf(lan, m.mac, m.name)).port).join(','),
       slaveChannelMode: z.members.map((m) => m.channelMode).join(','),
       slaveDistance: surround ? z.members.map((m) => m.distance ?? 0).join(',') : undefined,
-      slaves: z.members.map((m) => hostOf(lan, m.mac, m.name)).join(','),
+      slaves: z.members.map((m) => splitHost(hostOf(lan, m.mac, m.name)).ip).join(','),
     }, log);
     await waitFor(`"${label}" to form`, GROUP_TIMEOUT_MS, async () => {
       const s = await syncStatus(leaderHost);
@@ -220,7 +220,9 @@ async function build(z: SnapshotZone, lan: Map<string, SyncStatus>, log: Log) {
   if (z.sub) {
     log(`Pairing ${z.sub.name} with "${label}"`);
     await groupCommand(leaderHost, '/AddSlave', {
-      pairSlave: 1, slave: hostOf(lan, z.sub.mac, z.sub.name), slaveChannelMode: 'subwoofer',
+      // As the BluOS app sends it; a port only for subs on a non-default zone port (not seen in captures).
+      pairSlave: 1, slave: splitHost(hostOf(lan, z.sub.mac, z.sub.name)).ip, slaveChannelMode: 'subwoofer',
+      port: splitHost(hostOf(lan, z.sub.mac, z.sub.name)).port === BLUOS_PORT ? undefined : splitHost(hostOf(lan, z.sub.mac, z.sub.name)).port,
     }, log);
     await waitFor(`${z.sub.name} to pair`, GROUP_TIMEOUT_MS, async () => {
       const s = await syncStatus(leaderHost);
@@ -230,7 +232,8 @@ async function build(z: SnapshotZone, lan: Map<string, SyncStatus>, log: Log) {
 
   for (const d of z.dynamicSlaves) {
     log(`Grouping ${d.name} with "${label}"`);
-    await groupCommand(leaderHost, '/AddSlave', { slave: hostOf(lan, d.mac, d.name), port: 11000 }, log);
+    const dh = splitHost(hostOf(lan, d.mac, d.name));
+    await groupCommand(leaderHost, '/AddSlave', { slave: dh.ip, port: dh.port }, log);
   }
 }
 
@@ -283,7 +286,7 @@ async function rebootSpeakers(macs: string[], lan: Map<string, SyncStatus>, log:
     const p = lan.get(mac);
     if (!p) continue;
     log(`Restarting ${p.name}`);
-    await bluosPost(`${p.host}:80`, '/reboot', { yes: '1' }).catch((e) => log(`Restart of ${p.name} failed: ${e.message}`, 'warn'));
+    await bluosPost(`${splitHost(p.host).ip}:80`, '/reboot', { yes: '1' }).catch((e) => log(`Restart of ${p.name} failed: ${e.message}`, 'warn'));
   }
   await sleep(15_000); // let them go offline before polling for their return
 }

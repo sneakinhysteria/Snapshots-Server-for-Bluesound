@@ -43,7 +43,8 @@ function parse(msg: Buffer) {
       }
       if (cls === CLASS_PLAYER && addrLen === 4) {
         const mac = nodeLen === 6 ? [...node].map((b) => b.toString(16).padStart(2, '0')).join(':').toUpperCase() : node.toString('utf8');
-        players.set(ip, { ip, mac, name: txt.name, port: Number(txt.port ?? 11000), seenAt: Date.now() });
+        const port = Number(txt.port ?? 11000);
+        players.set(`${ip}:${port}`, { ip, mac, name: txt.name, port, seenAt: Date.now() }); // one entry per zone
       }
     }
   }

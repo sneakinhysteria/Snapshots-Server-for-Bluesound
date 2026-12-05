@@ -139,6 +139,8 @@ All settings are optional; defaults are detected automatically.
 
 **Server announcement**: the server announces itself as `_bluossnapshots._tcp` on its port, with TXT records `version=<commit>` and `path=/api`, so apps on the network find it without an address.
 
+**Multi-zone devices** (e.g. NAD CI 580): further zones answer on ports 11010–11040 of the same IP; the server probes these ports on every BluOS device it finds and treats each zone as its own player ("MAC-port" as id; players on port 11000 keep their MAC). A restart always restarts the whole device. **Untested: we don't own such hardware.** Feedback via GitHub issues is welcome.
+
 **Discovery**: players are found via LSDP (the Bluesound broadcast protocol, UDP 11430), previously known addresses, group members reported by their leader, and a scan of the host's local subnets. Some devices (1st-gen Pulse Flex, Pulse Sub+) don't announce themselves via LSDP or mDNS and are only found by the scan. Docker, VM and VPN interfaces are ignored.
 
 ## Usage

@@ -2,7 +2,7 @@
 // fallback; the speaker's return is logged in the activity log.
 
 import { setTimeout as sleep } from 'node:timers/promises';
-import { bluosPost, syncStatus } from './bluos.ts';
+import { bluosPost, splitHost, syncStatus } from './bluos.ts';
 import { runningJob } from './recall.ts';
 import { latest } from './snapshot.ts';
 import { speakerList } from './speakers.ts';
@@ -20,8 +20,11 @@ export async function restartSpeaker(mac: string): Promise<{ name: string; ip: s
   const p = await syncStatus(sp.ip, 3000).catch(() => undefined);
   if (!p || p.mac !== sp.mac) throw fail(409, `${sp.name} doesn't respond at ${sp.ip}. Unplug it for 30 seconds instead.`);
 
-  await bluosPost(`${sp.ip}:80`, '/reboot', { yes: '1' });
-  events.add({ mac: sp.mac, player: sp.name, kind: 'restart', detail: 'restart requested' });
+  // The restart command is per device (port 80): on a multi-zone device it restarts every zone.
+  const { ip } = splitHost(sp.ip);
+  const zones = speakerList(latest.current).filter((x) => x.mac !== sp.mac && splitHost(x.ip).ip === ip);
+  await bluosPost(`${ip}:80`, '/reboot', { yes: '1' });
+  events.add({ mac: sp.mac, player: sp.name, kind: 'restart', detail: zones.length ? `restart requested (whole device, also ${zones.map((z) => z.name).join(', ')})` : 'restart requested' });
   waitForReturn(sp.mac, sp.name, sp.ip).catch(() => {});
   return { name: sp.name, ip: sp.ip };
 }
