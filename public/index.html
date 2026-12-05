@@ -176,8 +176,6 @@
       <div class="actions"><button id="tvSave" class="primary">Save</button><span id="tvSaved" class="meta"></span></div>
     </div>
 
-    <div class="section-head"><h2>TV audio re-sync</h2></div>
-    <div class="card empty">Planned: switch the soundbar's TV input off and on when the TV starts with a wrong sample rate.</div>
   </section>
 
   <section data-panel="activity" hidden>
@@ -715,8 +713,12 @@ function zoneCard(z) {
     <div class="meta" style="margin-top:8px">${esc(z.playing)}${z.volume.mute ? ' · muted' : ''}</div>
   </div>`;
 }
+// The Home Assistant add-on leaves inputs and volume to Home Assistant's own players.
+let isAddon = false;
+fetch('api/info').then((r) => r.json()).then((i) => { isAddon = !!i.addon; if (isAddon) $('#zonesBlock').hidden = true; }).catch(() => {});
+
 async function loadZones() {
-  if (dragging) return;
+  if (dragging || isAddon) return;
   try {
     const zones = await api('GET', 'api/zones');
     $('#zonesBlock').hidden = !zones.length;

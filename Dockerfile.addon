@@ -2,7 +2,7 @@
 FROM node:24-alpine
 RUN apk add --no-cache ffmpeg curl
 WORKDIR /app
-ENV NODE_ENV=production DATA_DIR=/data MDNS=off
+ENV NODE_ENV=production DATA_DIR=/data MDNS=off ADDON=1
 ARG APP_COMMIT=dev
 ARG APP_COMMIT_DATE=
 ENV APP_COMMIT=$APP_COMMIT APP_COMMIT_DATE=$APP_COMMIT_DATE

@@ -296,6 +296,7 @@ app.get('/api/info', async () => ({
   version: installed,
   airplay: { available: airplayAvailable() },
   mdns: process.env.MDNS !== 'off',
+  addon: process.env.ADDON === '1',
 }));
 
 // Everything an integration needs in one document; pushed via /api/state/stream on every change.

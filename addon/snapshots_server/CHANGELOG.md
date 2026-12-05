@@ -1,3 +1,7 @@
+## 0.1.4
+
+No inputs and volume card (use Home Assistant's players); TV audio re-sync placeholder removed.
+
 ## 0.1.3
 
 Volume when the TV starts: unticking all inputs now means none (it fell back to the default inputs).
