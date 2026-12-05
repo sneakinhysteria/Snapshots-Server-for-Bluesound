@@ -181,7 +181,7 @@ The app groups CEC volume changes into sequences and learns repeating patterns p
 
 ### Volume when the TV starts (Helpers tab)
 
-When a player switches to a TV input (by default inputs named TV, HDMI or ARC; selectable), the app sets a **fixed volume** or **limits it to a maximum** a few seconds later. With the limit, CEC volume increases above it are also corrected for 90 s, since TVs and streaming boxes often send a volume shortly after power-on. `GET/PUT /api/tvstart` (`{"mode": "max", "level": 40, "inputs": ["TV"]}`).
+When a player switches to a TV input (by default inputs named TV, HDMI or ARC; selectable), the app sets a **fixed volume** or **limits it to a maximum** a few seconds later. With the limit, CEC volume increases above it are also corrected for 90 s, since TVs and streaming boxes often send a volume shortly after power-on. `GET/PUT /api/tvstart` (`{"mode": "max", "level": 40, "inputs": ["TV"]}`; `inputs: null` = inputs named TV/HDMI/ARC, `[]` = none).
 
 ## Automation (Home Assistant, Node-RED, Shortcuts)
 

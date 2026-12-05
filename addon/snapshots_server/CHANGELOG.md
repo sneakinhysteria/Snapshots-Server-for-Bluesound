@@ -1,3 +1,7 @@
+## 0.1.3
+
+Volume when the TV starts: unticking all inputs now means none (it fell back to the default inputs).
+
 ## 0.1.2
 
 Speaker status in /api/state (for the integration's per-speaker sensors).

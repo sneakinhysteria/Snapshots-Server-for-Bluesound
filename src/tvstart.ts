@@ -11,7 +11,7 @@ import { onTvStart, type VolumeChange } from './guard.ts';
 export interface TvStartConfig {
   mode: 'off' | 'fixed' | 'max';
   level: number;
-  inputs: string[];     // input names (as shown in BluOS); empty = names containing TV, HDMI or ARC
+  inputs: string[] | null;  // input names (as shown in BluOS); null = names containing TV, HDMI or ARC; [] = none
 }
 
 export interface PlaybackInfo { state: string; service: string; inputId: string; title: string; format: string }
@@ -23,7 +23,7 @@ const MIN_SILENCE_MS = 10 * 60_000;
 const PROTECT_MS = 90_000;
 const DEFAULT_INPUT = /\b(tv|hdmi|e?arc)\b/i;
 
-let config: TvStartConfig = kv.get<TvStartConfig>('tvStart') ?? { mode: 'off', level: 30, inputs: [] };
+let config: TvStartConfig = kv.get<TvStartConfig>('tvStart') ?? { mode: 'off', level: 30, inputs: null };
 const knownInputs = new Set<string>(kv.get<string[]>('captureInputs') ?? []);
 const lastInput = new Map<string, string>();       // by MAC: current input key
 const silentSince = new Map<string, number>();     // by MAC: when the current input lost its audio
@@ -35,12 +35,12 @@ export function setTvStartConfig(c: Partial<TvStartConfig>) {
   const next = { ...config, ...c };
   if (!['off', 'fixed', 'max'].includes(next.mode)) throw Object.assign(new Error('mode must be off, fixed or max'), { statusCode: 400 });
   if (!Number.isInteger(next.level) || next.level < 0 || next.level > 100) throw Object.assign(new Error('level must be 0–100'), { statusCode: 400 });
-  if (!Array.isArray(next.inputs) || next.inputs.some((i) => typeof i !== 'string')) throw Object.assign(new Error('inputs must be a list of names'), { statusCode: 400 });
+  if (next.inputs !== null && (!Array.isArray(next.inputs) || next.inputs.some((i) => typeof i !== 'string'))) throw Object.assign(new Error('inputs must be a list of names'), { statusCode: 400 });
   config = next;
   kv.set('tvStart', config);
 }
 
-const isTvInput = (name: string) => (config.inputs.length ? config.inputs.includes(name) : DEFAULT_INPUT.test(name));
+const isTvInput = (name: string) => (config.inputs ? config.inputs.includes(name) : DEFAULT_INPUT.test(name));
 
 async function apply(mac: string, host: string, player: string, input: string) {
   const { level } = await getVolume(host);

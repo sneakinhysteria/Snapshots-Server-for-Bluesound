@@ -564,13 +564,13 @@ async function loadTvStart() {
     const names = [...new Set([...c.knownInputs, ...c.inputs])];
     $('#tvInputs').innerHTML = names.length
       ? 'Inputs: ' + names.map((n) => `<label style="margin-right:12px"><input type="checkbox" data-input="${esc(n)}"
-          ${c.inputs.includes(n) || (!c.inputs.length && /\b(tv|hdmi|e?arc)\b/i.test(n)) ? 'checked' : ''}> ${esc(n)}</label>`).join('')
+          ${(c.inputs ? c.inputs.includes(n) : /\b(tv|hdmi|e?arc)\b/i.test(n)) ? 'checked' : ''}> ${esc(n)}</label>`).join('')
       : 'Inputs: none seen yet. Inputs appear here after a player has used them (e.g. switch the TV on once).';
   } catch (e) { showError(e); }
 }
 $('#tvSave').addEventListener('click', async () => {
   try {
-    const inputs = [...document.querySelectorAll('[data-input]')].filter((x) => x.checked).map((x) => x.dataset.input);
+    const inputs = [...document.querySelectorAll('#tvInputs [data-input]')].filter((x) => x.checked).map((x) => x.dataset.input);
     await api('PUT', 'api/tvstart', { mode: $('#tvMode').value, level: Number($('#tvLevel').value), inputs });
     $('#tvSaved').textContent = ' Saved';
     setTimeout(() => { $('#tvSaved').textContent = ''; }, 2000);
