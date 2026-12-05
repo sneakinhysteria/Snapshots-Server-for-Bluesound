@@ -10,13 +10,15 @@ const PORT = 11430;
 // Docker, VM and VPN interfaces never have speakers behind them.
 export const IGNORED_IFACES = /^(lo|docker|br-|veth|virbr|vnet|tailscale|tun|wg|zt)/;
 const CLASS_PLAYER = 0x0001;
+// Secondary zones of multi-zone players (e.g. NAD CI 580 zones 2-4) announce as their own class.
+const CLASS_ZONE = 0x0003;
 
 export interface LsdpPlayer { ip: string; mac: string; name?: string; port: number; seenAt: number }
 
 const players = new Map<string, LsdpPlayer>(); // by IP
 let socket: Socket | undefined;
 
-const QUERY = Buffer.from([6, ...Buffer.from('LSDP'), 1, 5, 0x51, 1, CLASS_PLAYER >> 8, CLASS_PLAYER & 0xff]);
+const QUERY = Buffer.from([6, ...Buffer.from('LSDP'), 1, 7, 0x51, 2, CLASS_PLAYER >> 8, CLASS_PLAYER & 0xff, CLASS_ZONE >> 8, CLASS_ZONE & 0xff]);
 
 function parse(msg: Buffer) {
   if (msg.length < 6 || msg.toString('latin1', 1, 5) !== 'LSDP') return;
@@ -41,7 +43,7 @@ function parse(msg: Buffer) {
         const kl = m[j++]; const k = m.toString('utf8', j, j + kl); j += kl;
         const vl = m[j++]; txt[k] = m.toString('utf8', j, j + vl); j += vl;
       }
-      if (cls === CLASS_PLAYER && addrLen === 4) {
+      if ((cls === CLASS_PLAYER || cls === CLASS_ZONE) && addrLen === 4) {
         const mac = nodeLen === 6 ? [...node].map((b) => b.toString(16).padStart(2, '0')).join(':').toUpperCase() : node.toString('utf8');
         const port = Number(txt.port ?? 11000);
         players.set(`${ip}:${port}`, { ip, mac, name: txt.name, port, seenAt: Date.now() }); // one entry per zone

@@ -103,7 +103,8 @@ export function parseSyncStatus(host: string, xml: any): SyncStatus {
     : undefined;
   return {
     host,
-    mac: s.mac ? speakerId(String(s.mac).toUpperCase(), splitHost(host).port) : '',
+    // Secondary zones report mac="<chassis MAC>:<port>" (BluOS 4.12+, seen on CI 580 V2); normalise to MAC-port.
+    mac: s.mac ? speakerId(String(s.mac).toUpperCase().replace(/^((?:[0-9A-F]{2}:){5}[0-9A-F]{2}):\d+$/, '$1'), splitHost(host).port) : '',
     name: s.name ?? '',
     model: s.model ?? '',
     modelName: s.modelName ?? '',

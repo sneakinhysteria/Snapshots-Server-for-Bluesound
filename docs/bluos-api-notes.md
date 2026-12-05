@@ -43,3 +43,10 @@ Toggling Spatial Audio (`/i3d`) makes the player install a firmware upgrade.
 - `GET /Play?url=<encoded>` (documented) plays an endless FLAC stream over HTTP; WAV URLs are rejected.
 - LSDP (UDP 11430, documented) is answered by the Pulse Soundbar+ but not by a 1st-gen Pulse Flex or the Pulse Sub+; neither did mDNS (`_musc._tcp`) in testing.
 - `/Volume` and `/Status` support long-polling (`timeout`, `etag`). `/Volume` reports a `source` attribute.
+
+## Multi-zone players (NAD CI 580 and similar)
+
+- Official API doc (BluOS Custom Integration API v1.0–v1.7, section 1): the CI 580 has four players behind one IP, on ports 11000, 11010, 11020 and 11030; `/AddSlave` and `/RemoveSlave` take `port`/`ports` for them.
+- Secondary zones report `/SyncStatus id="ip:11010"` and `mac="<chassis MAC>:11010"` (Music Assistant, CI 580 V2, BluOS 4.12). We normalise this to `MAC-11010`.
+- LSDP: secondary zones announce as class 0x0003 (mDNS `_musp._tcp`), primary players as 0x0001 (`_musc._tcp`); pair slaves 0x0006 (`_musz._tcp`), hubs 0x0008 (`_mush._tcp`). Large announcements (CI 580) may be split into several messages. TXT keys (`port`, `name`, `version`) are not documented but used by other clients.
+- "Active Zones" on the CI 580 / CI SA2-120 can reduce the number of zones; probe rather than assume four.
