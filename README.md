@@ -82,7 +82,11 @@ Step by step, for a Mac or Windows PC that stays switched on while you use the s
 
 ## Home Assistant add-on
 
-Settings → Add-ons → Add-on store → ⋮ → *Repositories* → add `https://github.com/sneakinhysteria/Snapshots-Server-for-Bluesound` → install **Snapshots Server for Bluesound**. It runs without AirPlay and without the Bonjour announcement for the apps; default port 8090. Use it with the [Home Assistant integration](https://github.com/sneakinhysteria/ha-snapshots-server-for-bluesound), which finds it automatically.
+[![Add add-on repository](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fsneakinhysteria%2FSnapshots-Server-for-Bluesound)
+
+Or: Settings → Add-ons → Add-on store → ⋮ → *Repositories* → add `https://github.com/sneakinhysteria/Snapshots-Server-for-Bluesound` → install **Snapshots Server for Bluesound**. It runs without AirPlay and without the Bonjour announcement for the apps; default port 8090. Use it with the [Home Assistant integration](https://github.com/sneakinhysteria/ha-snapshots-server-for-bluesound), which finds it automatically:
+
+[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=sneakinhysteria&repository=ha-snapshots-server-for-bluesound&category=integration)
 
 ## Unraid
 
