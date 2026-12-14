@@ -4,10 +4,11 @@ Store and recall BluOS speaker setups with one button. BluOS lets a speaker belo
 
 - **Snapshots**: fixed groups (stereo pairs, home cinema with channel roles and speaker distances), subwoofer pairing, member and sub levels, audio and subwoofer settings (listening mode, tone controls, crossover, phase, …), volume and mute.
 - **Recall**: dissolves what differs, rebuilds the setup, restores levels and settings, checks silently that the group actually plays, and verifies the result.
-- **AirPlay 2 receiver** per setup for speakers without AirPlay 2 (e.g. 1st-gen Pulse Flex), active only while that setup is in place.
+- **AirPlay 2 receiver** per setup for speakers without AirPlay 2 (e.g. 1st-gen Pulse Flex), active only while that setup is in place (Docker version only).
 - **CEC volume protection**: learns volume changes a TV sends by itself over HDMI-CEC (e.g. periodic drift) and undoes them, without blocking the remote control.
 - **Volume when the TV starts**: fixed volume or a maximum when a player switches to the TV input.
 - **Activity log** of volume, input and format changes on all players (live).
+- **Home Assistant**: runs as an add-on or alongside as a Docker container; the [integration](https://github.com/sneakinhysteria/ha-snapshots-server-for-bluesound) (HACS) adds a snapshot select, recall buttons, recall status and per-speaker status.
 - Local only: uses the BluOS HTTP API (port 11000) on your network, no cloud account.
 
 Setups are built in the BluOS app; this app only stores and recreates them.
@@ -21,7 +22,7 @@ Setups are built in the BluOS app; this app only stores and recreates them.
 
 - Docker on a computer in the same network as the speakers: a Linux host or NAS (recommended, all features), or a Mac or Windows PC with Docker Desktop (no AirPlay receiver, see [Mac and Windows](#mac-and-windows-docker-desktop)).
 - Free TCP port 8095 (configurable), UDP 11430 (speaker discovery), and for AirPlay TCP 7000+ and UDP 319/320.
-- Tested with Pulse Soundbar+, Pulse Sub+ and Pulse Flex (1st gen) on BluOS 4.16.
+- Tested with Pulse Soundbar+, Pulse Sub+ and Pulse Flex (1st gen) on BluOS 4.16–4.18. Multi-zone devices (e.g. NAD CI 580) are supported but untested.
 
 ## Install with Docker Compose
 
@@ -119,6 +120,8 @@ Docker tab → Add Container, then set:
 3. *Edit Stack* → *UI Labels*: icon `https://raw.githubusercontent.com/sneakinhysteria/Snapshots-Server-for-Bluesound/main/public/icon.png`, WebUI `http://<server-ip>:8095` — or paste [`unraid/compose-manager/docker-compose.override.yml`](unraid/compose-manager/docker-compose.override.yml) as override with your server IP.
 4. **Compose Up**. Updates: *Update Stack*.
 
+Tip: if speakers drop out of a home cinema group or don't come back after it is dissolved, try switching off **Wi-Fi Direct** on the soundbar (BluOS app → soundbar → settings). The surrounds and sub then stay on your home network; in our setup that made home cinema recalls faster (about 10 s) and stopped speakers from getting stranded. It needs good home Wi-Fi (or cables) at the speakers.
+
 Tip: give the speakers fixed addresses (DHCP reservations) in your router. The app identifies speakers by MAC address and finds them again anyway, but other integrations (e.g. Home Assistant) may be configured by IP.
 
 ## Configuration
@@ -207,7 +210,9 @@ curl http://192.168.1.10:8095/api/state
 
 ### Home Assistant
 
-Add to `configuration.yaml` (replace the address), then restart Home Assistant:
+Easiest: the [Snapshots Server for Bluesound integration](https://github.com/sneakinhysteria/ha-snapshots-server-for-bluesound) (in HACS). It finds the add-on automatically and gives you a snapshot select, recall buttons, a recall status sensor and per-speaker status.
+
+Without the integration, add this to `configuration.yaml` (replace the address), then restart Home Assistant:
 
 ```yaml
 rest_command:
@@ -265,7 +270,7 @@ automation:
           name: Home Cinema
 ```
 
-A recall takes 30 s to 2 min; the speakers are silent meanwhile.
+A recall typically takes 10–40 s (up to 2 min if speakers have to be restarted); the speakers are silent meanwhile.
 
 ### Node-RED, iOS Shortcuts, scripts
 
@@ -274,11 +279,12 @@ Send `POST /api/recall/<name>` with any HTTP client (Node-RED *http request* nod
 ## How recall works
 
 1. Read the current setup; groups that already match the snapshot are kept.
-2. Dissolve other groups via their leader (members first, then the sub).
-3. Wait until the speakers are back on the network (home cinema members live on the soundbar's private subnet while grouped); after leaving a home cinema group wait another 30 s.
-4. Rebuild with channel roles, group name and distances, then pair the sub.
-5. Play digital silence at volume 0 and check that playback starts. If not, restart the group's speakers once and rebuild.
-6. Restore levels, settings (only values that differ) and volume, then read the setup again and report differences.
+2. Check that every speaker involved responds; otherwise stop without changing anything.
+3. Dissolve other groups via their leader, as the BluOS app does: unpair the sub first, then dissolve the fixed group.
+4. Wait until the speakers are free and reachable (home cinema members may live on the soundbar's own network while grouped). An extra wait after leaving a home cinema group can be set under Helpers → Recall (default 0 s).
+5. Rebuild with channel roles, group name and distances, then pair the sub.
+6. Check that the group plays: via its input (e.g. TV) if that was playing, otherwise with a near-silent noise stream at volume 0. If it does not start, restart the group's speakers once and rebuild.
+7. Restore levels, settings (only values that differ) and volume, switch players back to the input they were on, then read the setup again and report differences.
 
 Command formats for fixed groups and settings are not part of the public BluOS API documentation; they were taken from the BluOS app's network traffic (`docs/capture/`).
 
