@@ -120,7 +120,7 @@ Docker tab → Add Container, then set:
 3. *Edit Stack* → *UI Labels*: icon `https://raw.githubusercontent.com/sneakinhysteria/Snapshots-Server-for-Bluesound/main/public/icon.png`, WebUI `http://<server-ip>:8095` — or paste [`unraid/compose-manager/docker-compose.override.yml`](unraid/compose-manager/docker-compose.override.yml) as override with your server IP.
 4. **Compose Up**. Updates: *Update Stack*.
 
-Tip: if speakers drop out of a home cinema group or don't come back after it is dissolved, try switching off **Wi-Fi Direct** on the soundbar (BluOS app → soundbar → settings). The surrounds and sub then stay on your home network; in our setup that made home cinema recalls faster (about 10 s) and stopped speakers from getting stranded. It needs good home Wi-Fi (or cables) at the speakers.
+Tip: if speakers drop out of a home cinema group or don't come back after it is dissolved, try switching off **Wi-Fi Direct** on the soundbar (BluOS app → soundbar → settings). The surrounds and sub then stay on your home network; in our setup that made home cinema recalls faster (about 10 s), and no speaker has got stranded since (observed for about two weeks). It needs good home Wi-Fi (or cables) at the speakers.
 
 Tip: give the speakers fixed addresses (DHCP reservations) in your router. The app identifies speakers by MAC address and finds them again anyway, but other integrations (e.g. Home Assistant) may be configured by IP.
 
