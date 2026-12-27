@@ -769,6 +769,26 @@ function liveEvents() {
 liveEvents();
 setInterval(() => { if (!document.hidden) loadEvents(); }, 60_000);
 
+// The active-snapshot highlight follows the server's state stream, so changes made elsewhere
+// (Home Assistant, the BluOS app, a restart) show without a reload. Only the highlight is touched,
+// so open edit forms keep their input.
+function liveState() {
+  const es = new EventSource('api/state/stream');
+  es.addEventListener('state', (msg) => {
+    const ids = JSON.parse(msg.data).snapshots.filter((s) => s.active).map((s) => s.id);
+    if (current) current.activeSnapshotIds = ids;
+    for (const card of document.querySelectorAll('#snapshots .card.snap')) {
+      const on = ids.includes(Number(card.dataset.id));
+      card.classList.toggle('active', on);
+      const name = card.querySelector('.name');
+      const badge = name?.querySelector('.badge');
+      if (on && name && !badge) name.insertAdjacentHTML('beforeend', '<span class="badge">Active</span>');
+      if (!on && badge) badge.remove();
+    }
+  });
+}
+liveState();
+
 $('#save').addEventListener('submit', async (ev) => {
   ev.preventDefault(); showError(null);
   const btn = ev.submitter; btn.disabled = true; btn.textContent = 'Saving…';

@@ -1,3 +1,7 @@
+## 0.1.7
+
+The active snapshot highlight updates live; no page reload needed.
+
 ## 0.1.6
 
 Multi-zone devices: zone MACs reported as "MAC:port" are handled; LSDP also finds secondary zones. Still **untested, as we don't own such hardware**.
