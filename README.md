@@ -2,7 +2,7 @@
 
 Store and recall BluOS speaker setups with one button. BluOS lets a speaker belong to only one fixed group, so switching between, for example, a home cinema (soundbar + surrounds + sub) and a stereo pair (two speakers + sub) normally means rebuilding groups in the BluOS app. This app snapshots each setup once and recreates it on demand.
 
-- **Snapshots**: fixed groups (stereo pairs, home cinema with channel roles and speaker distances), subwoofer pairing, member and sub levels, audio and subwoofer settings (listening mode, tone controls, crossover, phase, …), volume and mute.
+- **Snapshots**: fixed groups (stereo pairs, home cinema with channel roles and speaker distances), subwoofer pairing, member and sub levels, audio and subwoofer settings (listening mode, tone controls, crossover, phase, …), volume and mute. Also fixed groups that join another player's ordinary group (e.g. a stereo pair playing the soundbar's optical input), and the physical input a group plays when it is saved.
 - **Recall**: dissolves what differs, rebuilds the setup, restores levels and settings, checks silently that the group actually plays, and verifies the result.
 - **AirPlay 2 receiver** per setup for speakers without AirPlay 2 (e.g. 1st-gen Pulse Flex), active only while that setup is in place (Docker version only).
 - **CEC volume protection**: learns volume changes a TV sends by itself over HDMI-CEC (e.g. periodic drift) and undoes them, without blocking the remote control.
@@ -284,7 +284,7 @@ Send `POST /api/recall/<name>` with any HTTP client (Node-RED *http request* nod
 4. Wait until the speakers are free and reachable (home cinema members may live on the soundbar's own network while grouped). An extra wait after leaving a home cinema group can be set under Helpers → Recall (default 0 s).
 5. Rebuild with channel roles, group name and distances, then pair the sub.
 6. Check that the group plays: via its input (e.g. TV) if that was playing, otherwise with a near-silent noise stream at volume 0. If it does not start, restart the group's speakers once and rebuild.
-7. Restore levels, settings (only values that differ) and volume, switch players back to the input they were on, then read the setup again and report differences.
+7. Switch to the input stored in the snapshot, or back to the one a player was on. Then restore levels, settings (only values that differ) and volume, read the setup again and report differences. Inputs come first because the soundbar keeps its sound settings per input.
 
 Command formats for fixed groups and settings are not part of the public BluOS API documentation; they were taken from the BluOS app's network traffic (`docs/capture/`).
 

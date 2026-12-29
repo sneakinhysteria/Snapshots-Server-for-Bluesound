@@ -2,7 +2,7 @@
 // because home cinema members change IP (they move to the soundbar's private subnet).
 
 import {
-  getSlaveLevel, getVolume, memberSyncStatus, splitHost, zoneHost,
+  bluosGet, getSlaveLevel, getVolume, memberSyncStatus, splitHost, zoneHost,
   type SyncStatus, type VolumeState,
 } from './bluos.ts';
 import { discover } from './discovery.ts';
@@ -27,6 +27,8 @@ export interface SnapshotZone {
   volume: VolumeState;
   settings: StoredSetting[];                // audio/sub settings of all speakers in the zone
   airplayName?: string;                     // AirPlay 2 receiver offered while this zone is active
+  groupedWith?: string;                     // MAC of the leader whose ordinary group this fixed group joins
+  input?: { url: string; title: string };   // physical input (optical, analog, HDMI) the leader plays
 }
 
 /** Last setup read from the speakers (refresh, scan, background update or end of a recall); persisted. */
@@ -154,6 +156,13 @@ async function captureZone(leader: SyncStatus, lan: Map<string, SyncStatus>): Pr
     zone.dynamicSlaves.push({ mac: id.mac, name: id.name });
   }
   zone.settings = relevantSettings(zone);
+  // A group playing a physical input (e.g. the soundbar's optical input for the stereo pair) gets it back
+  // on recall. Bluetooth isn't stored: it needs a phone connected anyway.
+  if (zone.members.length || zone.sub || zone.dynamicSlaves.length) {
+    const st = (await bluosGet(leader.host, '/Status').catch(() => undefined))?.status;
+    const url = st?.service === 'Capture' ? String(st.streamUrl ?? '') : '';
+    if (url.startsWith('Capture:') && !url.startsWith('Capture:bluez')) zone.input = { url, title: String(st.title1 ?? url) };
+  }
   return zone;
 }
 
@@ -162,10 +171,23 @@ export function roots(lan: Map<string, SyncStatus>): SyncStatus[] {
   return [...lan.values()].filter((p) => !p.master);
 }
 
+/** Fixed groups (stereo pair, sub pairing) that joined another player's ordinary group. */
+function nestedGroups(lan: Map<string, SyncStatus>): SyncStatus[] {
+  return [...lan.values()].filter((p) => p.master && p.members.length);
+}
+
 export async function captureSnapshot(lan?: Map<string, SyncStatus>): Promise<Snapshot> {
   const players = lan ?? (await discover());
   const zones: SnapshotZone[] = [];
   for (const p of roots(players)) zones.push(await captureZone(p, players));
+  for (const p of nestedGroups(players)) {
+    const leader = [...players.values()].find((x) => x.host === zoneHost(p.master!.host, p.master!.port));
+    if (!leader) continue; // its leader isn't on the LAN (shouldn't happen): store nothing rather than a broken zone
+    const z = await captureZone(p, players);
+    z.groupedWith = leader.mac;
+    delete z.input; // it plays its leader's input, not one of its own
+    zones.push(z);
+  }
   zones.sort((a, b) => a.leader.name.localeCompare(b.leader.name));
   return { version: 1, capturedAt: new Date().toISOString(), zones };
 }
@@ -283,6 +305,9 @@ export function validateSnapshot(input: unknown): Snapshot {
   if (d.zones.length > 20) throw bad('Too many zones');
   const seen = new Set<string>();
   const once = (m: string) => { if (seen.has(m)) throw bad(`Speaker ${m} appears more than once`); seen.add(m); return m; };
+  // A fixed group that joins another group is listed there as a grouped speaker and as its own zone's leader.
+  const nestedLeaders = new Set(d.zones.filter((z: any) => z?.groupedWith).map((z: any) => String(z?.leader?.mac ?? '').toUpperCase()));
+  const slaveMac = (v: unknown, what: string) => { const m = mac(v, what); return nestedLeaders.has(m) ? m : once(m); };
   const zones: SnapshotZone[] = d.zones.map((z: any, i: number) => {
     const at = `Zone ${i + 1}`;
     if (!z || typeof z !== 'object' || !z.leader || !z.volume) throw bad(`${at}: leader and volume are required`);
@@ -306,7 +331,7 @@ export function validateSnapshot(input: unknown): Snapshot {
         };
       }),
       sub: z.sub ? { mac: once(mac(z.sub.mac, `${at}: sub MAC`)), name: str(z.sub.name, `${at}: sub name`), levelDb: checkNum(z.sub.levelDb ?? 0, -10, 10, `${at}: sub level`) } : undefined,
-      dynamicSlaves: slaves.map((x: any) => ({ mac: once(mac(x?.mac, `${at}: grouped speaker MAC`)), name: str(x.name, `${at}: grouped speaker name`) })),
+      dynamicSlaves: slaves.map((x: any) => ({ mac: slaveMac(x?.mac, `${at}: grouped speaker MAC`), name: str(x.name, `${at}: grouped speaker name`) })),
       volume: z.volume.mute ? { level: 0, mute: true, muteLevel: checkNum(z.volume.muteLevel ?? level, 0, 100, `${at}: volume`) } : { level, mute: false },
       settings: settings.map((x: any) => {
         const st: StoredSetting = {
@@ -320,6 +345,12 @@ export function validateSnapshot(input: unknown): Snapshot {
       }),
     };
     if (z.airplayName) zone.airplayName = str(z.airplayName, `${at}: AirPlay name`, 50).trim() || undefined;
+    if (z.groupedWith) zone.groupedWith = mac(z.groupedWith, `${at}: grouped with`);
+    if (z.input) {
+      const url = str(z.input.url, `${at}: input`, 200);
+      if (!url.startsWith('Capture:')) throw bad(`${at}: input must be a physical input`);
+      zone.input = { url, title: str(z.input.title ?? url, `${at}: input name`) };
+    }
     return zone;
   });
   return { version: 1, capturedAt: typeof d.capturedAt === 'string' && !isNaN(Date.parse(d.capturedAt)) ? d.capturedAt : new Date().toISOString(), zones };

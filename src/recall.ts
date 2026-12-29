@@ -379,49 +379,67 @@ async function recall(target: Snapshot, log: Log, job: Job) {
   const rebuild = target.zones.filter((z) => !keep.has(zoneKey(z)));
   for (const z of target.zones) if (keep.has(zoneKey(z))) log(`"${z.groupName ?? z.leader.name}" already matches`);
 
-  const toDissolve = current.zones.filter((z) => !keep.has(zoneKey(z)) && (z.members.length || z.sub || z.dynamicSlaves.length));
+  // Ordinary groups first, so a fixed group inside one is on its own again before it is dissolved.
+  const toDissolve = current.zones
+    .filter((z) => !keep.has(zoneKey(z)) && (z.members.length || z.sub || z.dynamicSlaves.length))
+    .sort((a, b) => Number(!!a.groupedWith) - Number(!!b.groupedWith));
   const leaders = toDissolve.map((z) => lan.get(z.leader.mac)).filter((p): p is SyncStatus => !!p);
   const needed = [...new Set(rebuild.flatMap(zoneMacs))];
   await checkResponding(leaders, needed, lan, log);
 
   for (const leader of leaders) await dissolve(leader, log);
 
-  if (needed.length) lan = await waitUntilFree(needed, log);
+  // A stereo pair that stays as it is and only joins another group doesn't have to be free.
+  const keptNested = new Set(target.zones.filter((z) => z.groupedWith && keep.has(zoneKey(z))).map((z) => z.leader.mac));
+  const free = needed.filter((m) => !keptNested.has(m));
+  if (free.length) lan = await waitUntilFree(free, log);
   const settleMs = recallSettings().settleSeconds * 1000;
   if (needed.length && toDissolve.some(isSurround) && settleMs > 0) {
     log(`Letting speakers settle after leaving "${toDissolve.filter(isSurround).map((z) => z.groupName ?? z.leader.name).join('", "')}" (${settleMs / 1000} s)`);
     await sleep(settleMs);
   }
 
-  for (const z of rebuild) {
-    if (z.members.length || z.sub || z.dynamicSlaves.length) lan = await buildChecked(z, lan, log, job, false, inputs.get(z.leader.mac));
+  // Fixed groups that join another group come first: they must exist (and are checked) before they are
+  // attached. Once attached they aren't checked, as playing something on them would take them out again.
+  const isBuilt = (z: SnapshotZone) => z.members.length || z.sub || z.dynamicSlaves.length;
+  for (const z of rebuild.filter((x) => x.groupedWith && isBuilt(x))) lan = await buildChecked(z, lan, log, job, false);
+  lan = await readLan(targetMacs);
+  for (const z of target.zones) {
+    if (z.groupedWith && keep.has(zoneKey(z)) && !lan.get(z.leader.mac)?.master) lan = await buildChecked(z, lan, log, job, true);
   }
+  for (const z of rebuild.filter((x) => !x.groupedWith && isBuilt(x))) lan = await buildChecked(z, lan, log, job, false, inputs.get(z.leader.mac));
 
   lan = await readLan(targetMacs);
   // Groups that already matched are checked too: a recall of the active setup repairs a stuck group.
   for (const z of target.zones) {
-    if (keep.has(zoneKey(z)) && (z.members.length || z.sub)) lan = await buildChecked(z, lan, log, job, true, inputs.get(z.leader.mac));
+    if (!z.groupedWith && keep.has(zoneKey(z)) && (z.members.length || z.sub)) lan = await buildChecked(z, lan, log, job, true, inputs.get(z.leader.mac));
   }
   lan = await readLan(targetMacs);
+  // Inputs before levels: the soundbar keeps its sound settings per input, so they must be written
+  // while the right one is playing.
+  // Inputs stored in the snapshot win over the input a player was on before the recall.
+  for (const z of target.zones) if (z.input) inputs.set(z.leader.mac, { ...z.input, audio: false });
+  for (const [mac, input] of inputs) {
+    const p = lan.get(mac);
+    if (!p || p.master) continue; // group members play their leader's input
+    // Already back on its input (the check used it): don't interrupt it again.
+    const now = (await bluosGet(p.host, '/Status').catch(() => undefined))?.status;
+    if (now?.streamUrl === input.url && ['stream', 'play'].includes(now.state)) continue;
+    try {
+      const zone = target.zones.find((z) => z.leader.mac === mac);
+      if (zone) await setVolume(p.host, zone.volume); // before anything is audible
+      await bluosGet(p.host, '/Play', { url: input.url }, 15_000);
+      log(`${devices.list().find((d) => d.mac === mac)?.name ?? p.name}: input ${input.title}`);
+    } catch (e: any) {
+      log(`Could not switch back to input ${input.title}: ${e.message}`, 'warn');
+    }
+  }
+
   for (const z of target.zones) {
     try {
       await restoreLevels(z, lan, log);
     } catch (e: any) {
       log(`Could not restore levels/settings for "${z.groupName ?? z.leader.name}": ${e.message}`, 'warn');
-    }
-  }
-
-  for (const [mac, input] of inputs) {
-    const p = lan.get(mac);
-    if (!p) continue;
-    // Already back on its input (the check used it): don't interrupt it again.
-    const now = (await bluosGet(p.host, '/Status').catch(() => undefined))?.status;
-    if (now?.streamUrl === input.url && ['stream', 'play'].includes(now.state)) continue;
-    try {
-      await bluosGet(p.host, '/Play', { url: input.url }, 15_000);
-      log(`${devices.list().find((d) => d.mac === mac)?.name ?? p.name}: back to input ${input.title}`);
-    } catch (e: any) {
-      log(`Could not switch back to input ${input.title}: ${e.message}`, 'warn');
     }
   }
 

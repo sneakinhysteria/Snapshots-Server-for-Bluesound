@@ -1,3 +1,9 @@
+## 0.1.8
+
+- Snapshots store fixed groups that join another player's ordinary group, e.g. a stereo pair playing the soundbar's optical input. Save such snapshots again.
+- Snapshots store the physical input (optical, analog, HDMI) a group plays and switch to it on recall. Existing snapshots keep the previous behaviour until they are saved again.
+- Sound settings are restored after the input is selected, as the soundbar keeps them per input.
+
 ## 0.1.7
 
 The active snapshot highlight updates live; no page reload needed.
