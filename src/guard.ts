@@ -1,8 +1,9 @@
 // CEC volume protection. Some TVs send volume commands over HDMI-CEC by themselves (at power-on,
 // for "volume sync", or from firmware bugs). The guard groups CEC volume changes into sequences,
 // learns repeating patterns per player (a regular interval, e.g. a Philips TV stepping the volume
-// every ~15 min 01 s) and, depending on the mode, logs or undoes them. Remote clicks are irregular
-// and stay untouched; "lock" undoes every CEC volume change.
+// every ~15 min 01 s) and, depending on the mode, logs or undoes the changes that fit the rhythm.
+// Everything else, however fast, is taken for the remote control and stays untouched; "lock" undoes
+// every CEC volume change.
 
 import { bluosGet } from './bluos.ts';
 import { events, kv } from './store.ts';
@@ -31,7 +32,8 @@ export interface Pattern {
 const COLLECT_MS = 1500;          // a burst is judged as a whole
 const BURST_GAP_MS = 300;         // faster than remote clicks
 const HISTORY_MS = 24 * 3_600_000;
-const MIN_PERIOD_MS = 60_000, MAX_PERIOD_MS = 2 * 3_600_000;
+// Shorter intervals turn up by chance between remote clicks (a 70 s "rhythm" was learned from them once).
+const MIN_PERIOD_MS = 10 * 60_000, MAX_PERIOD_MS = 2 * 3_600_000;
 const MAX_CYCLES = 8;             // expect the rhythm at most this many periods after the last match
 const MIN_MATCHES = 3;
 const tolerance = (periodMs: number) => Math.max(4000, periodMs * 0.005); // learning
@@ -48,10 +50,10 @@ const patterns = new Map<string, Pattern>();  // by MAC
 const pending = new Map<string, VolumeChange[]>();
 // Later reference points than the learned chain: a recognised drift or a TV start after a long pause.
 // Persisted, so a restart of the app doesn't lose the rhythm.
-const anchors = new Map<string, number>(Object.entries(kv.get<Record<string, number>>('guardAnchors') ?? {}));
+const anchors = new Map<string, number>(Object.entries(kv.get<Record<string, number>>('guardRhythmAnchors') ?? {}));
 const setAnchor = (mac: string, t: number) => {
   anchors.set(mac, t);
-  kv.set('guardAnchors', Object.fromEntries(anchors));
+  kv.set('guardRhythmAnchors', Object.fromEntries(anchors));
 };
 
 function setPattern(mac: string, p: Pattern | undefined) {
@@ -149,6 +151,14 @@ function inWindow(p: Pattern | undefined, t: number): boolean {
   return k >= 1 && k <= MAX_CYCLES && Math.abs(t - (p.anchor + k * p.periodMs)) <= window(p.periodMs);
 }
 
+// After a long pause the reference point is lost, but the period is still known: a change exactly one
+// period after another one picks the rhythm up again. Not right after a recognised one: that is
+// somebody pressing a button at the same moment.
+function resumes(p: Pattern | undefined, t: number): boolean {
+  if (!p || Math.abs(t - p.anchor) <= 2 * window(p.periodMs)) return false;
+  return (sequences.get(p.mac) ?? []).some((s) => Math.abs(t - s.t - p.periodMs) <= tolerance(p.periodMs));
+}
+
 // ---- Handling ----
 
 async function restore(s: Seq, why: string) {
@@ -175,18 +185,10 @@ async function judge(changes: VolumeChange[]) {
   const seq: Seq = { mac: first.mac, host: first.host, player: first.player, t: first.t, from: first.from, to: last.to, steps: changes.length, minGap, unmuted: first.unmuted };
 
   const before = patterns.get(seq.mac);
-  const rhythm = inWindow(before, seq.t);
-  const burst = minGap < BURST_GAP_MS;
-  // Fast steps against the learned direction are people (e.g. holding a volume key after the TV
-  // started), not the TV's drift. A pattern with both directions accepts both.
-  const up = seq.to > seq.from;
-  const directionFits = !before || (up ? before.up > 0 : before.down > 0);
-  const beyondHorizon = !before || seq.t - before.anchor > MAX_CYCLES * before.periodMs;
+  const rhythm = inWindow(before, seq.t) || resumes(before, seq.t);
 
   (sequences.get(seq.mac) ?? sequences.set(seq.mac, []).get(seq.mac)!).push(seq);
-  const automaticNow = rhythm || (burst && (before?.bursty ?? false) && directionFits);
-  // Re-anchor on drifts that fit the rhythm, or on a burst after a long pause (rhythm lost).
-  if (rhythm || (automaticNow && beyondHorizon)) setAnchor(seq.mac, seq.t);
+  if (rhythm) setAnchor(seq.mac, seq.t);
   const learned = analyze(seq.mac);
   setPattern(seq.mac, learned);
   if (!before && learned) {
@@ -197,12 +199,10 @@ async function judge(changes: VolumeChange[]) {
   if (mode === 'off') return;
   if (mode === 'lock') return restore(seq, 'lock');
 
-  const automatic = automaticNow;
-  if (!automatic && (!burst || !directionFits)) return; // remote control or other manual change
-  const why = rhythm ? `rhythm ${fmt(before!.periodMs)}` : 'burst';
-  if (mode === 'undo' && automatic) return restore(seq, why);
-  events.add({ mac: seq.mac, player: seq.player, kind: 'guard',
-    detail: `automatic change detected (${why}): ${seq.from} → ${seq.to}${mode === 'undo' ? ', not undone (no learned pattern yet)' : ''}` });
+  if (!rhythm) return; // remote control or other manual change
+  const why = `rhythm ${fmt(before!.periodMs)}`;
+  if (mode === 'undo') return restore(seq, why);
+  events.add({ mac: seq.mac, player: seq.player, kind: 'guard', detail: `automatic change detected (${why}): ${seq.from} → ${seq.to}` });
 }
 
 /** Called by the monitor for every volume change. */
@@ -239,7 +239,8 @@ export function seedGuard() {
   }
   // Fallback for anchors: the last drift the guard recognised (logged ~1.5 s after the drift began).
   for (const e of events.list(500, 'guard')) {
-    if (!/^(undone|automatic change detected|drift)/.test(e.detail)) continue;
+    const m = e.detail.match(/^(?:undone|automatic change detected) \(rhythm (\d+) min/);
+    if (!m || Number(m[1]) * 60_000 < MIN_PERIOD_MS) continue; // earlier versions also logged bursts and short rhythms
     const t = new Date(e.t).getTime() - COLLECT_MS;
     if (t > (anchors.get(e.mac) ?? 0)) setAnchor(e.mac, t);
   }

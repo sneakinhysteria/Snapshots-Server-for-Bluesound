@@ -1,3 +1,7 @@
+## 0.1.9
+
+CEC volume protection: only changes that fit the TV's rhythm are undone. Fast button presses on the remote are no longer mistaken for the TV, and rhythms shorter than 10 minutes are no longer learned from them.
+
 ## 0.1.8
 
 - Snapshots store fixed groups that join another player's ordinary group, e.g. a stereo pair playing the soundbar's optical input. Save such snapshots again.

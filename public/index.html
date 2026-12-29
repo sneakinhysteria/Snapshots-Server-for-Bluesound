@@ -148,9 +148,9 @@
       </select></div>
     <div class="card"><div id="guard" class="empty">Loading…</div>
       <div class="hint">Some TVs change the soundbar volume over HDMI-CEC by themselves. The app learns repeating CEC volume
-        changes (regular interval, bursts faster than remote clicks) per player.
-        <b>Detect only</b> logs them in Activity. <b>Undo automatic changes</b> restores the volume when a change fits the learned
-        pattern; remote clicks stay. <b>Lock volume</b> undoes every CEC volume change (use the BluOS app or Home Assistant to change it).</div></div>
+        changes (a regular interval of at least 10 minutes) per player.
+        <b>Detect only</b> logs them in Activity. <b>Undo automatic changes</b> restores the volume when a change comes at the
+        expected time; all other changes stay. <b>Lock volume</b> undoes every CEC volume change (use the BluOS app or Home Assistant to change it).</div></div>
 
     <div class="section-head"><h2>Recall</h2></div>
     <div class="card">

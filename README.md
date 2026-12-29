@@ -177,13 +177,13 @@ A display can tell that a BluOS player is playing a receiver when the player's s
 
 Some TVs change the soundbar volume over HDMI-CEC by themselves: at power-on, for "volume sync", or because of firmware bugs. Example: a Philips 58PUS8506 sent a CEC volume step every ~15 min 01 s, single or as a burst of three (first two ~0.13 s apart); for months upwards, later downwards. The Activity log shows such changes with `source: CEC`.
 
-The app groups CEC volume changes into sequences and learns repeating patterns per player from the last 24 h: a regular interval (1 min – 2 h) with at least three matches, plus whether the pattern contains bursts faster than remote clicks. The Helpers tab shows the result in plain words ("every 15 min 01 s, down, 1–3 steps, 6× since 10:34") or that no pattern was found.
+The app groups CEC volume changes into sequences and learns repeating patterns per player from the last 24 h: a regular interval (10 min – 2 h) with at least three matches. After a long pause, a change exactly one interval after another one picks a known rhythm up again. The Helpers tab shows the result in plain words ("every 15 min 01 s, down, 1–3 steps, 6× since 10:34") or that no pattern was found.
 
 | Mode | |
 |---|---|
 | Off | Nothing |
 | Detect only | Logs detections in Activity (default) |
-| Undo automatic changes | Restores the previous volume when a change fits the learned pattern (±15 s of the expected time, or a burst if the pattern has bursts). Remote clicks are left alone. Both directions. |
+| Undo automatic changes | Restores the previous volume when a change fits the learned rhythm (within about 2 % of the interval, at least 15 s, around the expected time). All other changes, however fast, are taken for the remote control and left alone. Both directions. |
 | Lock volume | Undoes every CEC volume change; change the volume via the BluOS app or Home Assistant |
 
 `GET /api/guard`, `PUT /api/guard {"mode": "undo"}`.
