@@ -336,7 +336,7 @@ function buildState() {
     airplay: receivers.map((r) => ({ id: r.id, name: r.name, leaderMac: r.leaderMac, playing: r.playing })),
     airplayAvailable: airplayAvailable(),
     speakers: speakerList(cur).map((sp) => ({
-      mac: sp.mac, name: sp.name, model: sp.model, ip: sp.ip || null, via: sp.via ?? null, online: sp.reachable,
+      mac: sp.mac, name: sp.name, model: sp.model, ip: sp.ip || null, via: sp.via ?? null, link: sp.link, online: sp.reachable,
       role: sp.roleKind, group: sp.group, channel: sp.channel, firmware: sp.version || null, lastSeen: sp.lastSeen,
     })),
   };

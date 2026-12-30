@@ -1,6 +1,7 @@
 // Speaker overview for the UI, from the stored device list (updated by every discovery,
 // background read and monitor rescan) and the last read setup.
 
+import { linkOf, neighbours, type Link } from './link.ts';
 import { roles, type Snapshot } from './snapshot.ts';
 import { devices } from './store.ts';
 
@@ -11,6 +12,7 @@ export interface SpeakerInfo {
   modelCode: string;
   ip: string;
   via?: string;           // name of the soundbar it is connected to directly
+  link: Link | null;      // null: unknown, offline or connected through a soundbar
   version: string;
   reachable: boolean;
   role: string;
@@ -31,6 +33,7 @@ const CHANNEL_NAMES: Record<string, string> = {
 
 export function speakerList(current?: Snapshot): SpeakerInfo[] {
   const all = devices.list();
+  const table = neighbours();
   const fresh = (mac: string) => {
     const d = all.find((x) => x.mac === mac);
     return !!d && Date.now() - new Date(d.seenAt).getTime() < REACHABLE_MS;
@@ -61,6 +64,7 @@ export function speakerList(current?: Snapshot): SpeakerInfo[] {
       mac: d.mac, name: d.name, model: d.model, modelCode: d.modelCode,
       ip: direct ? d.directIp : d.lastIp,
       via: direct ? all.find((x) => x.mac === zone!.leader.mac)?.name : undefined, version: d.version,
+      link: reachable && !direct ? linkOf(d.mac, d.lastIp, table) : null,
       reachable, role, foundBy: d.foundBy, lastSeen: d.seenAt,
     };
   }).sort((a, b) => a.name.localeCompare(b.name));

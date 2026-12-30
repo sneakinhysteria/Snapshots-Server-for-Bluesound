@@ -621,7 +621,7 @@ async function loadSpeakers(scan = false) {
           <div class="sub">${esc(p.model)}${p.modelCode && p.modelCode !== p.model ? ' (' + esc(p.modelCode) + ')' : ''}</div>
           ${p.version ? `<div class="sub">BluOS ${esc(p.version)}</div>` : ''}</td>
         <td>${esc(p.role)}<div class="sub">${esc(p.ip)} · ${esc(p.mac)}</div></td>
-        <td>${p.via ? `Direct Connect via ${esc(p.via)}` : 'LAN'}
+        <td>${p.via ? `Direct Connect via ${esc(p.via)}` : { ethernet: 'Ethernet', wifi: 'Wi-Fi' }[p.link] ?? 'LAN'}
           <div class="sub">${p.reachable ? 'found via ' + esc(p.foundBy || 'known address') : 'last seen ' + timeAgo(p.lastSeen)}</div></td>
         <td>${p.reachable && !p.via ? `<button class="small" data-restart="${esc(p.mac)}" data-name="${esc(p.name)}">Restart</button>` : ''}</td>
       </tr>`).join('')}</table></div>`;

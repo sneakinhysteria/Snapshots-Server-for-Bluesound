@@ -1,3 +1,7 @@
+## 0.1.10
+
+The speaker list shows whether a speaker is connected by Ethernet or Wi-Fi ("LAN" if unknown). Also in `/api/state` and `/api/speakers` as `link`.
+
 ## 0.1.9
 
 CEC volume protection: only changes that fit the TV's rhythm are undone. Fast button presses on the remote are no longer mistaken for the TV, and rhythms shorter than 10 minutes are no longer learned from them.
